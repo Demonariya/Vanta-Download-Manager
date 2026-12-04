@@ -114,6 +114,11 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // Closing a secondary utility window (such as the download monitor)
+            // must never trigger application shutdown or pause active downloads.
+            if window.label() != "main" {
+                return;
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app_handle = window.app_handle();
                 if let Some(state) = app_handle.try_state::<AppState>() {
