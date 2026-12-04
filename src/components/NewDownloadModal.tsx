@@ -571,7 +571,7 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
             ext: isAudioOnly ? item.audioFormat : item.container,
             is_audio_only: isAudioOnly,
             audio_format: item.audioFormat,
-            audio_bitrate: item.audioBitrate,
+            audio_bitrate: itemAudioLossless ? undefined : item.audioBitrate,
             audio_sample_rate: isAudioOnly && itemAudioLossless ? selectedSampleRate : undefined,
             audio_bit_depth: isAudioOnly && itemAudioLossless ? selectedBitDepth : undefined,
             is_lossy_source: isLikelyLossySource(item.url),
