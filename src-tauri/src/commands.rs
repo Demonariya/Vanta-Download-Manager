@@ -3696,11 +3696,9 @@ fn run_download_task_blocking(app: &AppHandle, task_id: &str) {
             } else {
                 format!("{}+bestaudio/best", task.format_id)
             };
-            // Prefer the highest available resolution before bitrate when yt-dlp
-            // has to resolve a generic selector (including safe fallbacks).
-            args.push("-S".to_string());
-            args.push("res,fps,br".to_string());
-            args.push("--format-sort-force".to_string());
+            // The selected format selector already pins the requested quality.
+            // Do not force a global sort order: it can override explicit user quality
+            // choices when yt-dlp resolves a fallback selector.
             args.push("-f".to_string());
             args.push(selector);
             let output_container = match task.ext.to_ascii_lowercase().as_str() {
