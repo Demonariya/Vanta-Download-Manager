@@ -558,13 +558,17 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
         try {
           const metadata = await api.inspectUrl(itemUrl, { includePlaylist: false });
           const mediaKind = detectInspectedMediaKind(metadata, itemUrl);
+          const availableSubtitleCodes = [...new Set([
+            ...(metadata.subtitles || []).map((subtitle) => subtitle.code),
+            ...(metadata.automatic_subtitles || []).map((subtitle) => subtitle.code),
+          ])];
           setBatchItems((current) => current.map((item) => item.url !== itemUrl ? item : {
             ...item,
             status: 'ready',
             metadata,
             mediaKind,
             formatId: mediaKind === 'audio' ? 'bestaudio' : getDefaultVideoFormatSelector(metadata.formats || []),
-            subtitleLanguages: [],
+            subtitleLanguages: mediaKind === 'audio' ? [] : availableSubtitleCodes,
             writeAutoSubtitles: true,
           }));
         } catch (error) {
