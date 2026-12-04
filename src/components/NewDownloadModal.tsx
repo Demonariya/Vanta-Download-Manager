@@ -417,8 +417,8 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
       return;
     }
     try {
+      const content = await file.text();
       if (!/^\s*\[\d{1,3}:\d{2}(?:[.,:]\d{1,3})?\]/m.test(content)) {
-      if (!/^\\s*\\[\\d{1,3}:\\d{2}(?:[.,:]\\d{1,3})?\\]/m.test(content)) {
         setExtractError('This file does not contain valid LRC timestamps.');
         return;
       }
@@ -428,6 +428,7 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
       setExtractError('Could not read the selected LRC file.');
     }
   };
+
 
   const handleBatchFindLyrics = async (itemUrl: string) => {
     const item = batchItems.find((entry) => entry.url === itemUrl);
