@@ -3,7 +3,7 @@
 
 @layer base {
   :root {
-    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-sans: Inter, 'Segoe UI Variable', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
     /* Light Mode Precision Tokens */
@@ -16,8 +16,8 @@
     --vanta-text: #111827;
     --vanta-text-secondary: #374151;
     --vanta-muted: #5b6573;
-    --vanta-accent: #6d28d9;
-    --vanta-accent-hover: #5b21b6;
+    --vanta-accent: #347fd6;
+    --vanta-accent-hover: #286bb9;
     --vanta-success: #15803d;
     --vanta-warning: #b45309;
     --vanta-danger: #b91c1c;
@@ -36,8 +36,8 @@
     --vanta-text: #eef2f7;
     --vanta-text-secondary: #c9d1d9;
     --vanta-muted: #8b949e;
-    --vanta-accent: #7c3aed;
-    --vanta-accent-hover: #6d28d9;
+    --vanta-accent: #438eff;
+    --vanta-accent-hover: #347fd6;
     --vanta-success: #3fb950;
     --vanta-warning: #e3b341;
     --vanta-danger: #f85149;
@@ -147,22 +147,22 @@
     --vanta-text: #171b24;
     --vanta-text-secondary: #485264;
     --vanta-muted: #778194;
-    --vanta-accent: #7045d6;
-    --vanta-accent-hover: #5f35c4;
+    --vanta-accent: #347fd6;
+    --vanta-accent-hover: #286bb9;
   }
 
   .dark {
-    --vanta-bg: #0d0f14;
-    --vanta-surface: #13161d;
-    --vanta-surface-2: #191d26;
-    --vanta-surface-hover: #222834;
-    --vanta-border: #272d39;
-    --vanta-border-strong: #384151;
-    --vanta-text: #edf0f5;
-    --vanta-text-secondary: #b7c0ce;
-    --vanta-muted: #8994a5;
-    --vanta-accent: #8b68ed;
-    --vanta-accent-hover: #7955dc;
+    --vanta-bg: #0b111b;
+    --vanta-surface: #111a27;
+    --vanta-surface-2: #162232;
+    --vanta-surface-hover: #1a293a;
+    --vanta-border: #253548;
+    --vanta-border-strong: #344a61;
+    --vanta-text: #edf4fb;
+    --vanta-text-secondary: #c4d2e0;
+    --vanta-muted: #8ea2b8;
+    --vanta-accent: #438eff;
+    --vanta-accent-hover: #347fd6;
   }
 
   * {
