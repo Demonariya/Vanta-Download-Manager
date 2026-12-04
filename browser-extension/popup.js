@@ -55,9 +55,9 @@ async function scanPage() {
             }
             const youtubeId = (() => {
               if (parsed.hostname === 'youtu.be') return parsed.pathname.slice(1).split('/')[0] || null;
-              if (/(^|\\.)youtube\\.com$/i.test(parsed.hostname)) {
+              if (/(^|\.)youtube\.com$/i.test(parsed.hostname)) {
                 return parsed.pathname === '/watch' ? parsed.searchParams.get('v')
-                  : parsed.pathname.match(/^\\/(?:shorts|embed|live)\\/([^/?]+)/)?.[1] || null;
+                  : parsed.pathname.match(/^\/(?:shorts|embed|live)\/([^/?]+)/)?.[1] || null;
               }
               return null;
             })();
