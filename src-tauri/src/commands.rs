@@ -554,6 +554,55 @@ fn build_subtitle_args(languages: &[String], include_auto: bool) -> Vec<String> 
     args
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricsSearchResult {
+    pub id: i64,
+    pub track_name: String,
+    pub artist_name: String,
+    pub album_name: Option<String>,
+    pub duration: Option<f64>,
+    pub instrumental: bool,
+    pub plain_lyrics: Option<String>,
+    pub synced_lyrics: Option<String>,
+    pub source: Option<String>,
+}
+
+fn normalize_lyrics_match(value: &str) -> String {
+    value.chars()
+        .flat_map(char::to_lowercase)
+        .filter(|character| character.is_alphanumeric())
+        .collect()
+}
+
+fn lyrics_match_score(
+    record: &LyricsSearchResult,
+    title: &str,
+    artist: &str,
+    album: Option<&str>,
+    duration: Option<f64>,
+) -> i32 {
+    let mut score = 0;
+    let expected_title = normalize_lyrics_match(title);
+    let expected_artist = normalize_lyrics_match(artist);
+    let actual_title = normalize_lyrics_match(&record.track_name);
+    let actual_artist = normalize_lyrics_match(&record.artist_name);
+    if actual_title == expected_title { score += 100; }
+    else if actual_title.contains(&expected_title) || expected_title.contains(&actual_title) { score += 45; }
+    if actual_artist == expected_artist { score += 80; }
+    else if actual_artist.contains(&expected_artist) || expected_artist.contains(&actual_artist) { score += 35; }
+    if let (Some(expected), Some(actual)) = (album, record.album_name.as_deref()) {
+        if normalize_lyrics_match(actual) == normalize_lyrics_match(expected) { score += 25; }
+    }
+    if let (Some(expected), Some(actual)) = (duration, record.duration) {
+        let difference = (expected - actual).abs();
+        score += if difference <= 2.0 { 30 } else if difference <= 5.0 { 18 } else if difference <= 12.0 { 5 } else { -30 };
+    }
+    if record.synced_lyrics.as_deref().is_some_and(|lyrics| !lyrics.trim().is_empty()) { score += 20; }
+    if record.instrumental { score -= 1000; }
+    score
+}
+
 fn format_bytes_rust(bytes: f64) -> String {
     if !bytes.is_finite() || bytes <= 0.0 {
         return "0 B".to_string();
@@ -577,6 +626,90 @@ fn format_duration_rust(sec: u64) -> String {
     } else {
         format!("{:02}:{:02}", m, s)
     }
+}
+
+#[tauri::command]
+pub async fn search_track_lyrics(
+    title: String,
+    artist: String,
+    album: Option<String>,
+    duration: Option<f64>,
+) -> Result<LyricsSearchResult, String> {
+    let title = title.trim().to_string();
+    let artist = artist.trim().to_string();
+    if title.is_empty() || artist.is_empty() {
+        return Err("Track title and artist are required to search lyrics.".to_string());
+    }
+
+    let client = reqwest::Client::builder()
+        .user_agent("VANTA Download Manager (https://github.com/Demonariya/Vanta-Download-Manager)")
+        .timeout(Duration::from_secs(18))
+        .build()
+        .map_err(|error| format!("Could not initialize the lyrics service client: {}", error))?;
+
+    let mut query: Vec<(&str, String)> = vec![
+        ("track_name", title.clone()),
+        ("artist_name", artist.clone()),
+    ];
+    if let Some(value) = album.as_ref().filter(|value| !value.trim().is_empty()) {
+        query.push(("album_name", value.trim().to_string()));
+    }
+    if let Some(value) = duration.filter(|value| value.is_finite() && *value > 0.0) {
+        query.push(("duration", value.round().to_string()));
+    }
+
+    let exact_response = client
+        .get("https://lrclib.net/api/get")
+        .query(&query)
+        .send()
+        .await
+        .map_err(|error| format!("LRCLIB request failed: {}", error))?;
+
+    if exact_response.status().is_success() {
+        let mut record: LyricsSearchResult = exact_response
+            .json()
+            .await
+            .map_err(|error| format!("LRCLIB returned invalid lyrics data: {}", error))?;
+        if !record.instrumental
+            && (record.synced_lyrics.as_deref().is_some_and(|value| !value.trim().is_empty())
+                || record.plain_lyrics.as_deref().is_some_and(|value| !value.trim().is_empty()))
+        {
+            record.source = Some("LRCLIB".to_string());
+            return Ok(record);
+        }
+    } else if exact_response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err("LRCLIB rate limit reached. Try again shortly.".to_string());
+    } else if exact_response.status() != reqwest::StatusCode::NOT_FOUND {
+        return Err(format!("LRCLIB returned HTTP {}.", exact_response.status()));
+    }
+
+    let search_response = client
+        .get("https://lrclib.net/api/search")
+        .query(&query)
+        .send()
+        .await
+        .map_err(|error| format!("LRCLIB search failed: {}", error))?;
+    if search_response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err("LRCLIB rate limit reached. Try again shortly.".to_string());
+    }
+    if !search_response.status().is_success() {
+        return Err(format!("LRCLIB search returned HTTP {}.", search_response.status()));
+    }
+
+    let mut records: Vec<LyricsSearchResult> = search_response
+        .json()
+        .await
+        .map_err(|error| format!("LRCLIB returned invalid search data: {}", error))?;
+    records.retain(|record| {
+        !record.instrumental
+            && (record.synced_lyrics.as_deref().is_some_and(|value| !value.trim().is_empty())
+                || record.plain_lyrics.as_deref().is_some_and(|value| !value.trim().is_empty()))
+    });
+    records.sort_by_key(|record| -lyrics_match_score(record, &title, &artist, album.as_deref(), duration));
+    let mut best = records.into_iter().next()
+        .ok_or_else(|| "No matching lyrics were found on LRCLIB.".to_string())?;
+    best.source = Some("LRCLIB".to_string());
+    Ok(best)
 }
 
 #[tauri::command]

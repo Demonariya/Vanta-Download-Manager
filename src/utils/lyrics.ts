@@ -156,6 +156,16 @@ export async function findTrackLyrics(input: {
   const artist = input.artist.trim();
   if (!title || !artist) throw new Error('Track title and artist are required to search lyrics.');
 
+  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<LyricsRecord>('search_track_lyrics', {
+      title,
+      artist,
+      album: input.album || null,
+      duration: input.duration ?? null,
+    });
+  }
+
   const normalizedInput = { ...input, title, artist };
   const providers: Array<{ name: string; search: () => Promise<LyricsRecord[]> }> = [
     { name: 'LiriQo (11 lyric providers)', search: () => searchLiriQo(normalizedInput) },
