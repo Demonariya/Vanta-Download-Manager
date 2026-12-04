@@ -71,6 +71,10 @@ interface BatchMediaItem {
   container: string;
   audioFormat: string;
   audioBitrate: string;
+  subtitleLanguages: string[];
+  writeAutoSubtitles: boolean;
+  lyricsLrcContent?: string;
+  lyricsFileName?: string;
 }
 
 const SAMPLE_URLS = [
@@ -404,6 +408,61 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
     }
   };
 
+  const handleBatchLrcFileChange = async (itemUrl: string, event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.lrc') || file.size > 512 * 1024) {
+      setExtractError('Choose a valid .lrc file (512 KiB or smaller).');
+      return;
+    }
+    try {
+      const content = await file.text();
+      if (!/^\\s*\\[\\d{1,3}:\\d{2}(?:[.,:]\\d{1,3})?\\]/m.test(content)) {
+        setExtractError('This file does not contain valid LRC timestamps.');
+        return;
+      }
+      updateBatchItem(itemUrl, { lyricsLrcContent: content, lyricsFileName: file.name });
+      setExtractError(null);
+    } catch {
+      setExtractError('Could not read the selected LRC file.');
+    }
+  };
+
+  const handleBatchFindLyrics = async (itemUrl: string) => {
+    const item = batchItems.find((entry) => entry.url === itemUrl);
+    const title = item?.metadata?.title || '';
+    const artist = item?.metadata?.artists?.join(', ') || item?.metadata?.uploader || '';
+    if (!item || !title.trim() || !artist.trim()) {
+      setExtractError('Track title and artist are required to search for synchronized lyrics.');
+      return;
+    }
+    updateBatchItem(itemUrl, { lyricsFileName: 'Searching synchronized lyrics…' });
+    try {
+      const result = await findTrackLyrics({
+        title,
+        artist,
+        album: item.metadata?.album,
+        duration: item.metadata?.duration,
+      });
+      if (!result.syncedLyrics?.trim()) {
+        updateBatchItem(itemUrl, { lyricsFileName: undefined, lyricsLrcContent: undefined });
+        setExtractError(result.plainLyrics?.trim()
+          ? 'Only plain lyrics were found; synchronized LRC is required for embedding.'
+          : 'No synchronized lyrics were found for this track.');
+        return;
+      }
+      updateBatchItem(itemUrl, {
+        lyricsLrcContent: result.syncedLyrics.trim(),
+        lyricsFileName: result.trackName + ' - ' + result.artistName + '.lrc',
+      });
+      setExtractError(null);
+    } catch (error) {
+      updateBatchItem(itemUrl, { lyricsFileName: undefined });
+      setExtractError(error instanceof Error ? error.message : 'Lyrics search failed.');
+    }
+  };
+
   const handleLrcFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
@@ -487,6 +546,8 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
       container: selectedContainer,
       audioFormat: selectedAudioFormat,
       audioBitrate: selectedAudioBitrate,
+      subtitleLanguages: [],
+      writeAutoSubtitles: true,
     })));
 
     let cursor = 0;
@@ -503,6 +564,8 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
             metadata,
             mediaKind,
             formatId: mediaKind === 'audio' ? 'bestaudio' : getDefaultVideoFormatSelector(metadata.formats || []),
+            subtitleLanguages: [],
+            writeAutoSubtitles: true,
           }));
         } catch (error) {
           setBatchItems((current) => current.map((item) => item.url !== itemUrl ? item : {
@@ -572,6 +635,9 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
             is_audio_only: isAudioOnly,
             audio_format: item.audioFormat,
             audio_bitrate: itemAudioLossless ? undefined : item.audioBitrate,
+            subtitle_languages: isAudioOnly ? [] : item.subtitleLanguages,
+            write_auto_subtitles: !isAudioOnly && item.writeAutoSubtitles,
+            lyrics_lrc_content: isAudioOnly ? item.lyricsLrcContent : undefined,
             audio_sample_rate: isAudioOnly && itemAudioLossless ? selectedSampleRate : undefined,
             audio_bit_depth: isAudioOnly && itemAudioLossless ? selectedBitDepth : undefined,
             is_lossy_source: isLikelyLossySource(item.url),
@@ -1069,6 +1135,12 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
                       {batchItems.map((item, index) => {
                         const options = buildCuratedVideoOptions(item.metadata?.formats || []);
                         const selectedOption = options.find((option) => option.formatSelector === item.formatId);
+                        const selectedStreamId = item.formatId.split('/')[0].split('+')[0];
+                        const selectedStream = item.metadata?.formats.find((format) => format.format_id === selectedStreamId);
+                        const subtitleOptions = [...new Map([
+                          ...(item.metadata?.subtitles || []),
+                          ...(item.metadata?.automatic_subtitles || []),
+                        ].map((subtitle) => [subtitle.code, subtitle])).values()];
                         return (
                           <article key={item.url} className="rounded-xl border border-[var(--vanta-border)] bg-[var(--vanta-surface-2)] p-3">
                             <div className="flex min-w-0 items-start gap-2.5">
@@ -1080,6 +1152,7 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
                                 {item.status === 'pending' && <div className="mt-1 text-[10px] text-blue-500">Inspecting media formats…</div>}
                                 {item.status === 'error' && <div className="mt-1 break-words text-[10px] text-amber-600">{item.error || 'Inspection failed; best available fallback will be used.'}</div>}
                                 {item.status === 'ready' && <div className="mt-1 text-[10px] text-emerald-600">{item.mediaKind === 'audio' ? 'Audio stream detected' : 'Video stream detected'}{selectedOption?.filesize ? ` · ~${formatBytes(selectedOption.filesize)}` : ''}</div>}
+                                {item.status === 'ready' && item.mediaKind === 'video' && <div className="mt-1 break-words text-[10px] text-[var(--vanta-muted)]">{selectedOption?.detail || 'Adaptive best available stream'}{selectedStream?.fps ? ` · ${selectedStream.fps} fps` : ''}{selectedStream?.vcodec ? ` · ${selectedStream.vcodec.split('.')[0].toUpperCase()}` : ''}{selectedStream?.tbr ? ` · ${Math.round(selectedStream.tbr)} kbps` : ''}</div>}
                               </div>
                               <span className="shrink-0 rounded-md border border-[var(--vanta-border)] px-2 py-1 text-[9px] uppercase text-[var(--vanta-muted)]">{item.status}</span>
                             </div>
@@ -1096,6 +1169,23 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
                                   </select>
                                 </label>
                               </div>
+                              <details className="mt-2 rounded-lg border border-[var(--vanta-border)] px-3 py-2">
+                                <summary className="cursor-pointer text-[10px] font-medium text-[var(--vanta-text-secondary)]">Subtitles · {item.subtitleLanguages.length} selected</summary>
+                                {subtitleOptions.length ? (
+                                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                                    {subtitleOptions.slice(0, 24).map((subtitle) => (
+                                      <label key={subtitle.code} className="flex min-w-0 items-center gap-1.5 text-[10px] text-[var(--vanta-muted)]">
+                                        <input type="checkbox" checked={item.subtitleLanguages.includes(subtitle.code)} onChange={(event) => updateBatchItem(item.url, { subtitleLanguages: event.target.checked ? [...item.subtitleLanguages, subtitle.code] : item.subtitleLanguages.filter((code) => code !== subtitle.code) })} className="accent-[var(--vanta-accent)]" />
+                                        <span className="truncate">{subtitle.name} ({subtitle.code})</span>
+                                      </label>
+                                    ))}
+                                  </div>
+                                ) : <p className="mt-2 text-[10px] text-[var(--vanta-muted)]">No subtitle tracks were reported for this link.</p>}
+                                <label className="mt-2 flex items-center gap-2 text-[10px] text-[var(--vanta-muted)]">
+                                  <input type="checkbox" checked={item.writeAutoSubtitles} onChange={(event) => updateBatchItem(item.url, { writeAutoSubtitles: event.target.checked })} className="accent-[var(--vanta-accent)]" />
+                                  Include auto-generated subtitles for selected languages
+                                </label>
+                              </details>
                             ) : (
                               <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 <label className="min-w-0 text-[10px] text-[var(--vanta-muted)]">Audio format
@@ -1108,6 +1198,14 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
                                     {['128k', '192k', '256k', '320k'].map((rate) => <option key={rate} value={rate}>{rate}</option>)}
                                   </select>
                                 </label>
+                              </div>
+                              <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--vanta-border)] p-2">
+                                <label className="cursor-pointer rounded-md border border-[var(--vanta-border)] px-2 py-1.5 text-[10px] text-[var(--vanta-text-secondary)]">
+                                  {item.lyricsFileName || 'Attach synchronized .lrc'}
+                                  <input type="file" accept=".lrc,text/plain" className="hidden" onChange={(event) => void handleBatchLrcFileChange(item.url, event)} />
+                                </label>
+                                <button type="button" onClick={() => void handleBatchFindLyrics(item.url)} className="rounded-md px-2 py-1.5 text-[10px] font-medium text-[var(--vanta-accent)]">Find lyrics</button>
+                                {item.lyricsLrcContent && <span className="text-[10px] text-emerald-600">LRC ready to embed</span>}
                               </div>
                             )}
                           </article>
