@@ -39,7 +39,6 @@ const DownloadDetailsDrawer = lazy(() => import('./components/DownloadDetailsDra
 const HistoryView = lazy(() => import('./components/HistoryView').then((module) => ({ default: module.HistoryView })));
 const DiagnosticsView = lazy(() => import('./components/DiagnosticsView').then((module) => ({ default: module.DiagnosticsView })));
 const SettingsView = lazy(() => import('./components/SettingsView').then((module) => ({ default: module.SettingsView })));
-const NewDownloadModal = lazy(() => import('./components/NewDownloadModal').then((module) => ({ default: module.NewDownloadModal })));
 const NotificationCenterModal = lazy(() => import('./components/NotificationCenterModal').then((module) => ({ default: module.NotificationCenterModal })));
 
 function makeCheckingEngine(): EngineInfo {
@@ -108,9 +107,6 @@ export default function App() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Modals & Clipboard
-  const [isNewDownloadOpen, setIsNewDownloadOpen] = useState(false);
-  const [initialInspectUrl, setInitialInspectUrl] = useState('');
-  const [initialBatchUrls, setInitialBatchUrls] = useState('');
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isSafeCloseOpen, setIsSafeCloseOpen] = useState(false);
   const [clipboardUrl, setClipboardUrl] = useState<string | null>(null);
@@ -139,22 +135,9 @@ export default function App() {
         ? request.urls.filter((value) => typeof value === 'string' && /^https?:\/\//i.test(value))
         : [];
       if (batchUrls.length > 0) {
-        setInitialInspectUrl('');
-        setInitialBatchUrls([...new Set(batchUrls)].join('\n'));
+        await openNewDownloadWindow({ batchUrls: [...new Set(batchUrls)].join('\n') });
       } else if (request?.url && /^https?:\/\//i.test(request.url)) {
-        setInitialBatchUrls('');
-        setInitialInspectUrl(request.url);
-      } else {
-        return;
-      }
-      setIsNewDownloadOpen(true);
-      try {
-        const current = getCurrentWindow();
-        await current.show();
-        await current.unminimize();
-        await current.setFocus();
-      } catch {
-        // The request still opens in the app when the main window is already visible.
+        await openNewDownloadWindow({ url: request.url });
       }
     }).then((stop) => {
       if (cancelled) stop();
@@ -198,15 +181,14 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
         e.preventDefault();
-        setInitialInspectUrl('');
-        setIsNewDownloadOpen(true);
-      } else if (e.key === 'Escape' && !isNewDownloadOpen && !isNotificationsOpen && !isSafeCloseOpen) {
+        void openNewDownloadWindow();
+      } else if (e.key === 'Escape' && !isNotificationsOpen && !isSafeCloseOpen) {
         setSelectedTaskId(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isNewDownloadOpen, isNotificationsOpen, isSafeCloseOpen]);
+  }, [isNotificationsOpen, isSafeCloseOpen]);
 
   // Opt-in clipboard monitor. Read only while the desktop window is visible and
   // focused; this avoids background polling and keeps clipboard access user-controlled.
@@ -405,10 +387,36 @@ export default function App() {
     };
   }, []);
 
+  const openNewDownloadWindow = async (input: { url?: string; batchUrls?: string } = {}) => {
+    try {
+      const label = 'new-download';
+      const existing = await WebviewWindow.getByLabel(label);
+      const defaultQueueId = selectedQueueId === 'all' ? 'main' : selectedQueueId;
+      if (existing) {
+        await emit('new-download-set-input', { ...input, defaultQueueId });
+        await existing.show();
+        await existing.unminimize();
+        await existing.setFocus();
+        return;
+      }
+      const params = new URLSearchParams({ window: 'new-download', queueId: defaultQueueId });
+      if (input.url) params.set('url', input.url);
+      if (input.batchUrls) params.set('batchUrls', input.batchUrls);
+      const composer = new WebviewWindow(label, {
+        url: `index.html?${params.toString()}`,
+        title: 'VANTA · New Download',
+        width: 980, height: 820, minWidth: 760, minHeight: 620,
+        resizable: true, center: true, focus: true, theme: 'dark',
+      });
+      composer.once('tauri://error', (event) => console.error('Could not open the separate new-download window:', event));
+    } catch (error) {
+      console.error('Could not open the separate new-download window:', error);
+    }
+  };
+
   const handleQuickInspect = (url: string) => {
     setClipboardUrl(null);
-    setInitialInspectUrl(url);
-    setIsNewDownloadOpen(true);
+    void openNewDownloadWindow({ url });
   };
 
   const openProgressWindow = async (taskId: string) => {
@@ -512,8 +520,7 @@ export default function App() {
       <AppMenuBar
         theme={theme}
         onNewDownload={() => {
-          setInitialInspectUrl('');
-          setIsNewDownloadOpen(true);
+          void openNewDownloadWindow();
         }}
         onPauseAll={() => { void api.pauseAll(); }}
         onResumeAll={() => { void api.resumeAll(); }}
@@ -549,12 +556,10 @@ export default function App() {
         <div className="flex flex-col flex-1 min-w-0 h-full overflow-hidden">
           <TopBar
             onOpenNewDownload={() => {
-              setInitialInspectUrl('');
-              setIsNewDownloadOpen(true);
+              void openNewDownloadWindow();
             }}
             onAddUrl={(url) => {
-              setInitialInspectUrl(url);
-              setIsNewDownloadOpen(true);
+              void openNewDownloadWindow({ url });
             }}
             onOpenNotifications={async () => {
               setIsNotificationsOpen(true);
@@ -576,8 +581,7 @@ export default function App() {
           {activeTab === 'downloads' && (
             <ActionToolbar
               onNewDownload={() => {
-                setInitialInspectUrl('');
-                setIsNewDownloadOpen(true);
+                void openNewDownloadWindow();
               }}
               selectedTask={selectedTask}
               activeCount={activeCount}
@@ -616,8 +620,7 @@ export default function App() {
                   searchQuery={searchQuery}
                   onSelectTask={(t) => setSelectedTaskId(t.id)}
                   onOpenNewDownload={() => {
-                    setInitialInspectUrl('');
-                    setIsNewDownloadOpen(true);
+                    void openNewDownloadWindow();
                   }}
                   onPauseTask={(id) => api.pauseTask(id)}
                   onResumeTask={(id) => api.resumeTask(id)}
@@ -689,28 +692,6 @@ export default function App() {
       </div>
 
       <StatusBar tasks={tasks} />
-
-      {/* New Download Modal */}
-      <Suspense fallback={null}>
-        <NewDownloadModal
-        isOpen={isNewDownloadOpen}
-        onClose={() => { setIsNewDownloadOpen(false); setInitialBatchUrls(''); }}
-        initialUrl={initialInspectUrl}
-        initialBatchUrls={initialBatchUrls}
-        tasks={tasks}
-        settings={settings}
-        queues={queues}
-        defaultQueueId={selectedQueueId === 'all' ? 'main' : selectedQueueId}
-        onTaskCreated={() => {
-          setActiveTab('downloads');
-          setScopeFilter('all');
-        }}
-        onOpenCookieSettings={() => {
-          setIsNewDownloadOpen(false);
-          setActiveTab('settings');
-        }}
-      />
-      </Suspense>
 
       {/* Notifications Modal */}
       <Suspense fallback={null}>
