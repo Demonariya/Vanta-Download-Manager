@@ -4537,14 +4537,14 @@ mod subtitle_and_lyrics_tests {
 
     #[test]
     fn builds_embedded_subtitle_arguments_with_default_track() {
-        let args = build_subtitle_args(&["en".to_string(), "fa".to_string()], true);
+        let args = build_subtitle_args(&["en".to_string(), "fa".to_string()], true, "mp4");
         assert!(args.contains(&"--write-subs".to_string()));
         assert!(args.contains(&"--write-auto-subs".to_string()));
         assert!(args.contains(&"--embed-subs".to_string()));
-        assert!(args.contains(&"--remux-video".to_string()));
+        assert!(!args.contains(&"--remux-video".to_string()));
         assert!(args.windows(2).any(|pair| pair[0] == "--ppa"
             && pair[1] == "EmbedSubtitle+ffmpeg_o:-disposition:s:0 default"));
-        assert_eq!(build_subtitle_args(&[], false), Vec::<String>::new());
+        assert_eq!(build_subtitle_args(&[], false, "mp4"), Vec::<String>::new());
     }
 }
 
