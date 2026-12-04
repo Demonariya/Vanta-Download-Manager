@@ -660,9 +660,13 @@ pub async fn search_track_lyrics(
         query.push(("duration", value.round().to_string()));
     }
 
+    let mut exact_url = reqwest::Url::parse("https://lrclib.net/api/get")
+        .map_err(|error| format!("Could not build LRCLIB request URL: {}", error))?;
+    exact_url.query_pairs_mut().extend_pairs(
+        query.iter().map(|(key, value)| (*key, value.as_str()))
+    );
     let exact_response = client
-        .get("https://lrclib.net/api/get")
-        .query(&query)
+        .get(exact_url)
         .send()
         .await
         .map_err(|error| format!("LRCLIB request failed: {}", error))?;
@@ -685,9 +689,13 @@ pub async fn search_track_lyrics(
         return Err(format!("LRCLIB returned HTTP {}.", exact_response.status()));
     }
 
+    let mut search_url = reqwest::Url::parse("https://lrclib.net/api/search")
+        .map_err(|error| format!("Could not build LRCLIB search URL: {}", error))?;
+    search_url.query_pairs_mut().extend_pairs(
+        query.iter().map(|(key, value)| (*key, value.as_str()))
+    );
     let search_response = client
-        .get("https://lrclib.net/api/search")
-        .query(&query)
+        .get(search_url)
         .send()
         .await
         .map_err(|error| format!("LRCLIB search failed: {}", error))?;
