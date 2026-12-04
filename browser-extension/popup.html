@@ -3,16 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b111b">
   <title>VANTA Download Manager</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <main class="app">
     <header class="topbar">
-      <div class="brand"><img src="icons/vanta-mark.svg" alt="VANTA"><div><strong>VANTA</strong><span>DOWNLOAD MANAGER</span></div></div>
+      <div class="brand">
+        <img src="icons/vanta-mark.svg" alt="" width="34" height="34">
+        <div><strong>VANTA</strong><span>DOWNLOAD MANAGER</span></div>
+      </div>
       <span id="status" class="status checking"><i></i> Checking</span>
     </header>
-    <section class="page-card">
+    <section class="page-card" aria-label="Current tab">
       <div class="eyebrow">CURRENT TAB</div>
       <div id="page-title" class="page-title">Loading page…</div>
       <div id="page-url" class="page-url"></div>
@@ -22,7 +26,7 @@
         <button id="rescan" class="icon-button" title="Rescan page" aria-label="Rescan page">↻</button>
       </div>
     </section>
-    <section class="media-section">
+    <section class="media-section" aria-label="Detected media">
       <div class="section-head"><div><strong>Media Radar</strong><span id="count">0 found</span></div><span class="live"><i></i> SCAN</span></div>
       <nav class="filters" aria-label="Media filters">
         <button class="filter active" data-filter="all">All</button>
@@ -32,8 +36,8 @@
       </nav>
       <div id="candidates" class="candidates"><div class="empty">Scanning current page…</div></div>
     </section>
-    <footer><span>Chrome &amp; Edge · Manifest V3</span><span id="version">VANTA 0.3.0</span></footer>
-    <div id="notice" class="notice" role="status"></div>
+    <footer><span>Chrome &amp; Edge · Manifest V3</span><span id="version">VANTA 0.3.1</span></footer>
+    <div id="notice" class="notice" role="status" aria-live="polite"></div>
   </main>
   <script src="popup.js"></script>
 </body>
