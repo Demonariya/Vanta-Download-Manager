@@ -60,8 +60,22 @@
     });
   }
 
+  function collectRoots(root = document) {
+    const roots = [root];
+    for (let index = 0; index < roots.length; index += 1) {
+      roots[index].querySelectorAll?.('*').forEach((node) => {
+        if (node.shadowRoot) roots.push(node.shadowRoot);
+      });
+    }
+    return roots;
+  }
+
+  function queryAll(selector, root = document) {
+    return collectRoots(root).flatMap((entry) => Array.from(entry.querySelectorAll?.(selector) || []));
+  }
+
   function scan(root = document) {
-    root.querySelectorAll?.(MEDIA_SELECTOR).forEach(decorate);
+    queryAll(MEDIA_SELECTOR, root).forEach(decorate);
   }
   scan();
   const observer = new MutationObserver((records) => {
@@ -83,9 +97,12 @@
           const url = new URL(raw, location.href);
           if (!['http:', 'https:'].includes(url.protocol)) return;
           url.hash = '';
+          url.hostname = url.hostname.toLowerCase();
+          url.pathname = url.pathname.replace(/\\/+$/, '') || '/';
           for (const key of [...url.searchParams.keys()]) {
-            if (/^(utm_|fbclid$|gclid$|si$|feature$)/i.test(key)) url.searchParams.delete(key);
+            if (/^(utm_|fbclid$|gclid$|dclid$|msclkid$|yclid$|si$|feature$|pp$|ref$|ref_src$|spm$|igshid$|mc_cid$|mc_eid$)/i.test(key)) url.searchParams.delete(key);
           }
+          url.searchParams.sort();
           if (/youtube\.com$/i.test(url.hostname) || /youtu\.be$/i.test(url.hostname)) {
             const id = url.hostname === 'youtu.be'
               ? url.pathname.slice(1).split('/')[0]
@@ -96,11 +113,11 @@
           unique.set(url.href, { url: url.href, title });
         } catch {}
       };
-      document.querySelectorAll('video,audio').forEach((el) => {
+      queryAll('video,audio').forEach((el) => {
         add(el.currentSrc || el.src, el.getAttribute('title') || document.title);
         el.querySelectorAll('source').forEach((source) => add(source.src, document.title));
       });
-      document.querySelectorAll('a[href]').forEach((anchor) => {
+      queryAll('a[href]').forEach((anchor) => {
         if (/youtube\.com|youtu\.be|\.(mp4|m4v|webm|mov|mp3|m4a|aac|flac|wav|ogg|opus)(?:$|[?#])/i.test(anchor.href)) {
           add(anchor.href, anchor.textContent.trim() || document.title);
         }
