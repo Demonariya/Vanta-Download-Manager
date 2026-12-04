@@ -43,7 +43,7 @@ import {
   getDefaultVideoFormatSelector,
   summarizeVideoOptionCodecs,
 } from '../utils/media-formats';
-import { parseBatchUrls, validateMediaUrl } from '../utils/engine-parser';
+import { formatBytes, parseBatchUrls, validateMediaUrl } from '../utils/engine-parser';
 import { MediaThumbnail } from './MediaThumbnail';
 import { findTrackLyrics } from '../utils/lyrics';
 
