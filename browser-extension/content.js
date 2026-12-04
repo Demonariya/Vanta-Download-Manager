@@ -98,7 +98,7 @@
           if (!['http:', 'https:'].includes(url.protocol)) return;
           url.hash = '';
           url.hostname = url.hostname.toLowerCase();
-          url.pathname = url.pathname.replace(/\\/+$/, '') || '/';
+          url.pathname = url.pathname.replace(/\/+$/, '') || '/';
           for (const key of [...url.searchParams.keys()]) {
             if (/^(utm_|fbclid$|gclid$|dclid$|msclkid$|yclid$|si$|feature$|pp$|ref$|ref_src$|spm$|igshid$|mc_cid$|mc_eid$)/i.test(key)) url.searchParams.delete(key);
           }
