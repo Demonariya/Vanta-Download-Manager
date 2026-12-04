@@ -1,10 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="1024" height="1024">
   <defs>
-    <linearGradient id="vanta-mark" x1="64" y1="76" x2="448" y2="440" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#70E6FF"/>
-      <stop offset=".52" stop-color="#438EFF"/>
-      <stop offset="1" stop-color="#7867F5"/>
+    <linearGradient id="vanta-mark" x1="54" y1="44" x2="458" y2="470" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#83F0FF"/>
+      <stop offset=".34" stop-color="#46B7FF"/>
+      <stop offset=".68" stop-color="#477CFF"/>
+      <stop offset="1" stop-color="#A17BFF"/>
+    </linearGradient>
+    <linearGradient id="vanta-edge" x1="92" y1="92" x2="255" y2="442" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
   </defs>
-  <path d="M64 76H164L256 322L348 76H448L286 440H226L64 76Z" fill="url(#vanta-mark)"/>
+  <!-- Transparent canvas: only the gradient V mark is rendered. -->
+  <path d="M54 62H174L256 315L338 62H458L290 450H222L54 62Z" fill="url(#vanta-mark)"/>
+  <path d="M54 62H174L256 315" fill="none" stroke="url(#vanta-edge)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
