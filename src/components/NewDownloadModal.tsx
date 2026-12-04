@@ -417,7 +417,7 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
       return;
     }
     try {
-      const content = await file.text();
+      if (!/^\s*\[\d{1,3}:\d{2}(?:[.,:]\d{1,3})?\]/m.test(content)) {
       if (!/^\\s*\\[\\d{1,3}:\\d{2}(?:[.,:]\\d{1,3})?\\]/m.test(content)) {
         setExtractError('This file does not contain valid LRC timestamps.');
         return;
