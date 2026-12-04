@@ -115,11 +115,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 type="button"
                 onClick={compact ? () => setIsCollapsed(false) : undefined}
-                className="flex items-center justify-center w-9 h-9 rounded-xl bg-[var(--vanta-accent)] text-white shrink-0"
+                className="flex items-center justify-center w-9 h-9 shrink-0"
                 title={compact ? 'Expand sidebar' : undefined}
                 aria-label="VANTA Download Manager"
               >
-                <img src="/vanta-mark.svg" alt="" className="h-9 w-9 object-contain shrink-0" />
+                <img src="/vanta-mark.svg" alt="" className="h-8 w-8 object-contain shrink-0" />
               </button>
               {(!compact || drawer) && (
                 <div className="truncate">

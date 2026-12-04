@@ -59,6 +59,19 @@ interface NewDownloadModalProps {
   onOpenCookieSettings?: () => void;
 }
 
+interface BatchMediaItem {
+  url: string;
+  status: 'pending' | 'ready' | 'error';
+  metadata?: MediaMetadata;
+  error?: string;
+  mediaKind: 'audio' | 'video';
+  selected: boolean;
+  formatId: string;
+  container: string;
+  audioFormat: string;
+  audioBitrate: string;
+}
+
 const SAMPLE_URLS = [
   {
     name: 'Big Buck Bunny 1080p MP4 (yt-dlp)',
@@ -85,6 +98,8 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
   const [mode, setMode] = useState<'single' | 'batch'>('single');
   const [selectedQueueId, setSelectedQueueId] = useState(defaultQueueId || 'main');
   const [batchUrls, setBatchUrls] = useState('');
+  const [batchItems, setBatchItems] = useState<BatchMediaItem[]>([]);
+  const [isInspectingBatch, setIsInspectingBatch] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
   const [metadata, setMetadata] = useState<MediaMetadata | null>(null);
   const [extractError, setExtractError] = useState<string | null>(null);
@@ -447,12 +462,72 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
     });
   };
 
+  const inspectBatch = async () => {
+    const urls = batchValidation.valid;
+    if (urls.length === 0 || isInspectingBatch) return;
+    setIsInspectingBatch(true);
+    setExtractError(null);
+    setBatchItems(urls.map((itemUrl) => ({
+      url: itemUrl,
+      status: 'pending',
+      mediaKind: detectInspectedMediaKind(null, itemUrl),
+      selected: true,
+      formatId: 'bestvideo+bestaudio/best',
+      container: selectedContainer,
+      audioFormat: selectedAudioFormat,
+      audioBitrate: selectedAudioBitrate,
+    })));
+
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < urls.length) {
+        const index = cursor++;
+        const itemUrl = urls[index];
+        try {
+          const metadata = await api.inspectUrl(itemUrl, { includePlaylist: false });
+          const mediaKind = detectInspectedMediaKind(metadata, itemUrl);
+          setBatchItems((current) => current.map((item) => item.url !== itemUrl ? item : {
+            ...item,
+            status: 'ready',
+            metadata,
+            mediaKind,
+            formatId: mediaKind === 'audio' ? 'bestaudio' : getDefaultVideoFormatSelector(metadata.formats || []),
+          }));
+        } catch (error) {
+          setBatchItems((current) => current.map((item) => item.url !== itemUrl ? item : {
+            ...item,
+            status: 'error',
+            error: error instanceof Error ? error.message : 'Could not inspect this URL.',
+          }));
+        }
+      }
+    };
+
+    try {
+      await Promise.all(Array.from({ length: Math.min(3, urls.length) }, () => worker()));
+    } finally {
+      setIsInspectingBatch(false);
+    }
+  };
+
+  const updateBatchItem = (itemUrl: string, patch: Partial<BatchMediaItem>) => {
+    setBatchItems((current) => current.map((item) => item.url === itemUrl ? { ...item, ...patch } : item));
+  };
+
   const handleSubmit = async (quickDownload = false) => {
     const isLossless = selectedAudioFormat === 'flac' || selectedAudioFormat === 'wav';
     const resolvedOutputDir = outputDir.trim() || settings?.download_dir || undefined;
 
     if (mode === 'batch') {
-      if (batchValidation.valid.length === 0) return;
+      const selectedItems = batchItems.filter((item) => item.selected);
+      if (selectedItems.length === 0) {
+        setExtractError('Select at least one inspected link to download.');
+        return;
+      }
+      if (batchItems.length !== batchValidation.valid.length) {
+        setExtractError('Analyze the batch links before starting downloads.');
+        return;
+      }
       setIsSubmitting(true);
       setExtractError(null);
       try {
@@ -460,27 +535,33 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
         if (api.isTauri() && selectedQueue?.is_paused) {
           await api.startQueue(selectedQueueId);
         }
-        for (const line of batchValidation.valid) {
-          const lineIsSpotify = isSpotifyUrl(line);
-          const isAudioOnly =
-            selectedTab === 'audio' ||
-            lineIsSpotify ||
-            detectInspectedMediaKind(null, line) === 'audio';
-          const ext = isAudioOnly ? selectedAudioFormat : selectedContainer;
+        for (const item of selectedItems) {
+          const lineIsSpotify = isSpotifyUrl(item.url);
+          const isAudioOnly = lineIsSpotify || item.mediaKind === 'audio';
+          const selectedVideoOption = buildCuratedVideoOptions(item.metadata?.formats || [])
+            .find((option) => option.formatSelector === item.formatId);
+          const itemAudioLossless = item.audioFormat === 'flac' || item.audioFormat === 'wav';
           await api.createTask({
-            url: line,
+            url: item.url,
             queue_id: selectedQueueId,
-            title: lineIsSpotify ? undefined : `Batch Media: ${line.substring(0, 48)}`,
+            title: item.metadata?.title || (lineIsSpotify ? undefined : item.url),
+            uploader: item.metadata?.uploader,
+            duration: item.metadata?.duration,
+            duration_string: item.metadata?.duration_string,
+            thumbnail: item.metadata?.thumbnail,
             engine: lineIsSpotify ? 'spotdl' : 'yt-dlp',
-            format_id: isAudioOnly ? 'bestaudio' : 'best',
-            ext,
+            format_id: isAudioOnly ? 'bestaudio' : (item.formatId || 'bestvideo+bestaudio/best'),
+            format_note: selectedVideoOption?.detail,
+            total_bytes: selectedVideoOption?.filesize,
+            ext: isAudioOnly ? item.audioFormat : item.container,
             is_audio_only: isAudioOnly,
-            audio_format: selectedAudioFormat,
-            audio_bitrate: selectedAudioBitrate,
-            audio_sample_rate: isAudioOnly && isLossless ? selectedSampleRate : undefined,
-            audio_bit_depth: isAudioOnly && isLossless ? selectedBitDepth : undefined,
-            is_lossy_source: isLikelyLossySource(line),
+            audio_format: item.audioFormat,
+            audio_bitrate: item.audioBitrate,
+            audio_sample_rate: isAudioOnly && itemAudioLossless ? selectedSampleRate : undefined,
+            audio_bit_depth: isAudioOnly && itemAudioLossless ? selectedBitDepth : undefined,
+            is_lossy_source: isLikelyLossySource(item.url),
             output_path: resolvedOutputDir,
+            playlist_mode: 'single',
             priority,
           });
         }
@@ -934,9 +1015,16 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
                 rows={5}
                 placeholder="https://www.youtube.com/watch?v=...&#10;https://open.spotify.com/track/..."
                 value={batchUrls}
-                onChange={(e) => setBatchUrls(e.target.value)}
+                onChange={(e) => { setBatchUrls(e.target.value); setBatchItems([]); }}
                 className="w-full bg-[var(--vanta-surface-2)] border border-[var(--vanta-border)] focus:border-[var(--vanta-accent)] focus:outline-none rounded-lg text-xs p-3 text-[var(--vanta-text)] font-mono placeholder-[var(--vanta-muted)]"
               />
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-[10px] text-[var(--vanta-muted)]">Each URL is inspected independently. Choose its own stream quality and output format.</p>
+                <button type="button" onClick={() => void inspectBatch()} disabled={!batchValidation.valid.length || isInspectingBatch} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--vanta-accent)] px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-40">
+                  {isInspectingBatch ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
+                  {isInspectingBatch ? 'Analyzing links…' : 'Analyze all links'}
+                </button>
+              </div>
               {batchUrls.trim() && (
                 <div className="text-[11px] font-mono tabular-nums space-y-1">
                   <p className="text-[var(--vanta-text-secondary)]">
@@ -957,6 +1045,61 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
                       Line {inv.line}: {inv.reason}
                     </p>
                   ))}
+                  {batchItems.length > 0 && (
+                    <div className="mt-3 space-y-2">
+                      <div className="flex items-center justify-between text-[10px] text-[var(--vanta-muted)]">
+                        <span>{batchItems.filter((item) => item.status === 'ready').length} inspected · {batchItems.filter((item) => item.status === 'error').length} needs fallback</span>
+                        <button type="button" onClick={() => setBatchItems((items) => items.map((item) => ({ ...item, selected: true })))} className="text-[var(--vanta-accent)]">Select all</button>
+                      </div>
+                      {batchItems.map((item, index) => {
+                        const options = buildCuratedVideoOptions(item.metadata?.formats || []);
+                        const selectedOption = options.find((option) => option.formatSelector === item.formatId);
+                        return (
+                          <article key={item.url} className="rounded-xl border border-[var(--vanta-border)] bg-[var(--vanta-surface-2)] p-3">
+                            <div className="flex min-w-0 items-start gap-2.5">
+                              <input type="checkbox" checked={item.selected} onChange={(event) => updateBatchItem(item.url, { selected: event.target.checked })} aria-label={`Select ${item.metadata?.title || item.url}`} className="mt-1 accent-[var(--vanta-accent)]" />
+                              {item.metadata?.thumbnail && <img src={item.metadata.thumbnail} alt="" className="h-12 w-20 shrink-0 rounded-md object-cover" />}
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-[11px] font-semibold text-[var(--vanta-text)]">{item.metadata?.title || item.url}</div>
+                                <div className="mt-1 truncate text-[10px] text-[var(--vanta-muted)]">{item.metadata?.uploader || new URL(item.url).hostname}{item.metadata?.duration_string ? ` · ${item.metadata.duration_string}` : ''}{item.metadata?.formats?.length ? ` · ${item.metadata.formats.length} formats` : ''}</div>
+                                {item.status === 'pending' && <div className="mt-1 text-[10px] text-blue-500">Inspecting media formats…</div>}
+                                {item.status === 'error' && <div className="mt-1 break-words text-[10px] text-amber-600">{item.error || 'Inspection failed; best available fallback will be used.'}</div>}
+                                {item.status === 'ready' && <div className="mt-1 text-[10px] text-emerald-600">{item.mediaKind === 'audio' ? 'Audio stream detected' : 'Video stream detected'}{selectedOption?.filesize ? ` · ~${formatBytes(selectedOption.filesize)}` : ''}</div>}
+                              </div>
+                              <span className="shrink-0 rounded-md border border-[var(--vanta-border)] px-2 py-1 text-[9px] uppercase text-[var(--vanta-muted)]">{item.status}</span>
+                            </div>
+                            {item.mediaKind === 'video' ? (
+                              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                <label className="min-w-0 text-[10px] text-[var(--vanta-muted)]">Video quality
+                                  <select value={item.formatId} onChange={(event) => updateBatchItem(item.url, { formatId: event.target.value })} className="mt-1 w-full rounded-lg border border-[var(--vanta-border)] bg-[var(--vanta-surface)] px-2 py-2 text-[11px] text-[var(--vanta-text)]">
+                                    {options.map((option) => <option key={option.id} value={option.formatSelector}>{option.label}</option>)}
+                                  </select>
+                                </label>
+                                <label className="min-w-0 text-[10px] text-[var(--vanta-muted)]">Container
+                                  <select value={item.container} onChange={(event) => updateBatchItem(item.url, { container: event.target.value })} className="mt-1 w-full rounded-lg border border-[var(--vanta-border)] bg-[var(--vanta-surface)] px-2 py-2 text-[11px] text-[var(--vanta-text)]">
+                                    {['mp4', 'mkv', 'webm'].map((ext) => <option key={ext} value={ext}>{ext.toUpperCase()}</option>)}
+                                  </select>
+                                </label>
+                              </div>
+                            ) : (
+                              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                <label className="min-w-0 text-[10px] text-[var(--vanta-muted)]">Audio format
+                                  <select value={item.audioFormat} onChange={(event) => updateBatchItem(item.url, { audioFormat: event.target.value })} className="mt-1 w-full rounded-lg border border-[var(--vanta-border)] bg-[var(--vanta-surface)] px-2 py-2 text-[11px] text-[var(--vanta-text)]">
+                                    {['mp3', 'm4a', 'flac', 'wav', 'opus'].map((ext) => <option key={ext} value={ext}>{ext.toUpperCase()}</option>)}
+                                  </select>
+                                </label>
+                                <label className="min-w-0 text-[10px] text-[var(--vanta-muted)]">Audio bitrate
+                                  <select value={item.audioBitrate} onChange={(event) => updateBatchItem(item.url, { audioBitrate: event.target.value })} disabled={['flac', 'wav'].includes(item.audioFormat)} className="mt-1 w-full rounded-lg border border-[var(--vanta-border)] bg-[var(--vanta-surface)] px-2 py-2 text-[11px] text-[var(--vanta-text)] disabled:opacity-40">
+                                    {['128k', '192k', '256k', '320k'].map((rate) => <option key={rate} value={rate}>{rate}</option>)}
+                                  </select>
+                                </label>
+                              </div>
+                            )}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

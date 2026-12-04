@@ -537,7 +537,6 @@ fn build_subtitle_args(languages: &[String], include_auto: bool) -> Vec<String> 
         "--sub-langs".to_string(), languages.join(","),
         "--sub-format".to_string(), "best".to_string(),
         "--convert-subs".to_string(), "srt".to_string(),
-        "--remux-video".to_string(), "mp4".to_string(),
         "--embed-subs".to_string(),
         "--ppa".to_string(),
         "EmbedSubtitle+ffmpeg_o:-disposition:s:0 default".to_string(),
@@ -3569,8 +3568,15 @@ fn run_download_task_blocking(app: &AppHandle, task_id: &str) {
             args.push("--format-sort-force".to_string());
             args.push("-f".to_string());
             args.push(selector);
+            let output_container = match task.ext.to_ascii_lowercase().as_str() {
+                "mp4" | "m4v" => "mp4",
+                "mkv" => "mkv",
+                "webm" => "webm",
+                "mov" => "mov",
+                _ => "mp4",
+            };
             args.push("--merge-output-format".to_string());
-            args.push("mp4".to_string());
+            args.push(output_container.to_string());
         }
 
         if !is_spotdl && !task.is_audio_only {
