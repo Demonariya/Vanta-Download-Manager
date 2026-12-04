@@ -36,8 +36,10 @@ export const NewDownloadWindowApp: React.FC = () => {
       });
       setSessionKey((value) => value + 1);
     }).then((stop) => {
-      if (mounted) unlistenInput = stop;
-      else stop();
+      if (mounted) {
+        unlistenInput = stop;
+        void emit('new-download-window-ready');
+      } else stop();
     });
 
     Promise.all([api.getTasks(), api.getSettings(), api.getQueues()])
