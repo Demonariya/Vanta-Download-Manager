@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
-  Plus,
   Check,
   ChevronDown,
   ChevronUp,
@@ -14,7 +13,6 @@ import {
 import { DownloadTask } from '../types';
 
 interface ActionToolbarProps {
-  onNewDownload: () => void;
   selectedTask: DownloadTask | null;
   activeCount: number;
   pausedCount: number;
@@ -74,7 +72,7 @@ const ToolbarButton: React.FC<ToolbarButtonProps> = ({
 );
 
 export const ActionToolbar: React.FC<ActionToolbarProps> = ({
-  onNewDownload, selectedTask, activeCount, pausedCount, onPauseSelected, onResumeSelected,
+  selectedTask, activeCount, pausedCount, onPauseSelected, onResumeSelected,
   onRetrySelected, onDeleteSelected, onPauseAll, onResumeAll,
 }) => {
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
@@ -146,8 +144,6 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
 
   return (
     <div className="relative z-20 flex min-h-[58px] shrink-0 items-center gap-3 overflow-visible border-b border-[var(--vanta-border)] bg-[var(--vanta-surface)] px-3 py-2 sm:px-5">
-      <ToolbarButton label="New Download" icon={Plus} onClick={onNewDownload} primary />
-      <div className="h-7 shrink-0 border-l border-[var(--vanta-border-strong)]" />
       <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:thin]">
         {actionOrder.filter((id) => {
           if (!visibility[id]) return false;
