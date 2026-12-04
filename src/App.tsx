@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useRef, useCallback } from 'react';
 import { emit, listen } from '@tauri-apps/api/event';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -116,6 +116,33 @@ export default function App() {
   const [isInstallingEngines, setIsInstallingEngines] = useState(false);
   const [engineInstallError, setEngineInstallError] = useState<string | null>(null);
 
+  const openNewDownloadWindow = useCallback(async (input: { url?: string; batchUrls?: string } = {}) => {
+    try {
+      const label = 'new-download';
+      const existing = await WebviewWindow.getByLabel(label);
+      const defaultQueueId = selectedQueueId === 'all' ? 'main' : selectedQueueId;
+      if (existing) {
+        await emit('new-download-set-input', { ...input, defaultQueueId });
+        await existing.show();
+        await existing.unminimize();
+        await existing.setFocus();
+        return;
+      }
+      const params = new URLSearchParams({ window: 'new-download', queueId: defaultQueueId });
+      if (input.url) params.set('url', input.url);
+      if (input.batchUrls) params.set('batchUrls', input.batchUrls);
+      const composer = new WebviewWindow(label, {
+        url: `index.html?${params.toString()}`,
+        title: 'VANTA · New Download',
+        width: 980, height: 820, minWidth: 760, minHeight: 620,
+        resizable: true, center: true, focus: true, theme: 'dark',
+      });
+      composer.once('tauri://error', (event) => console.error('Could not open the separate new-download window:', event));
+    } catch (error) {
+      console.error('Could not open the separate new-download window:', error);
+    }
+  }, [selectedQueueId]);
+
   // Apply theme whenever setting changes or OS color-scheme switches
   useEffect(() => {
     applyThemeToDocument(theme);
@@ -146,6 +173,32 @@ export default function App() {
     return () => {
       cancelled = true;
       unlisten?.();
+    };
+  }, [openNewDownloadWindow]);
+
+  useEffect(() => {
+    let stopSettings: (() => void) | undefined;
+    let stopCreated: (() => void) | undefined;
+    let cancelled = false;
+    void listen('new-download-open-cookie-settings', async () => {
+      setActiveTab('settings');
+      try {
+        const mainWindow = getCurrentWindow();
+        await mainWindow.show();
+        await mainWindow.unminimize();
+        await mainWindow.setFocus();
+      } catch (error) {
+        console.error('Could not focus the main settings window:', error);
+      }
+    }).then((stop) => { if (cancelled) stop(); else stopSettings = stop; });
+    void listen('new-download-task-created', () => {
+      setActiveTab('downloads');
+      setScopeFilter('all');
+    }).then((stop) => { if (cancelled) stop(); else stopCreated = stop; });
+    return () => {
+      cancelled = true;
+      stopSettings?.();
+      stopCreated?.();
     };
   }, []);
 
@@ -188,7 +241,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isNotificationsOpen, isSafeCloseOpen]);
+  }, [openNewDownloadWindow, isNotificationsOpen, isSafeCloseOpen]);
 
   // Opt-in clipboard monitor. Read only while the desktop window is visible and
   // focused; this avoids background polling and keeps clipboard access user-controlled.
@@ -387,32 +440,7 @@ export default function App() {
     };
   }, []);
 
-  const openNewDownloadWindow = async (input: { url?: string; batchUrls?: string } = {}) => {
-    try {
-      const label = 'new-download';
-      const existing = await WebviewWindow.getByLabel(label);
-      const defaultQueueId = selectedQueueId === 'all' ? 'main' : selectedQueueId;
-      if (existing) {
-        await emit('new-download-set-input', { ...input, defaultQueueId });
-        await existing.show();
-        await existing.unminimize();
-        await existing.setFocus();
-        return;
-      }
-      const params = new URLSearchParams({ window: 'new-download', queueId: defaultQueueId });
-      if (input.url) params.set('url', input.url);
-      if (input.batchUrls) params.set('batchUrls', input.batchUrls);
-      const composer = new WebviewWindow(label, {
-        url: `index.html?${params.toString()}`,
-        title: 'VANTA · New Download',
-        width: 980, height: 820, minWidth: 760, minHeight: 620,
-        resizable: true, center: true, focus: true, theme: 'dark',
-      });
-      composer.once('tauri://error', (event) => console.error('Could not open the separate new-download window:', event));
-    } catch (error) {
-      console.error('Could not open the separate new-download window:', error);
-    }
-  };
+
 
   const handleQuickInspect = (url: string) => {
     setClipboardUrl(null);
