@@ -39,34 +39,38 @@ async function scanPage() {
     candidates = []; renderCandidates(); return;
   }
 
-  const youtubeId = getYouTubeId(tab.url);
-  if (youtubeId) {
-    const thumbnail = `https://i.ytimg.com/vi/${encodeURIComponent(youtubeId)}/hqdefault.jpg`;
-    candidates = [{
-      url: tab.url, label: tab.title || 'YouTube video', kind: 'video',
-      thumbnail, host: 'YouTube', source: 'youtube-page'
-    }];
-    renderCandidates();
-    return;
-  }
-
   try {
     const results = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       func: () => {
         const found = new Map();
-        const add = (raw, label, kind, thumbnail = '') => {
+        const add = (raw, label, kind, thumbnail = '', sourceType = 'media') => {
           if (!raw) return;
           try {
             const parsed = new URL(raw, location.href);
-            if (!['http:', 'https:'].includes(parsed.protocol) || found.has(parsed.href)) return;
-            found.set(parsed.href, {
-              url: parsed.href,
+            if (!['http:', 'https:'].includes(parsed.protocol)) return;
+            parsed.hash = '';
+            for (const key of [...parsed.searchParams.keys()]) {
+              if (/^(utm_|fbclid$|gclid$|si$|feature$)/i.test(key)) parsed.searchParams.delete(key);
+            }
+            const youtubeId = (() => {
+              if (parsed.hostname === 'youtu.be') return parsed.pathname.slice(1).split('/')[0] || null;
+              if (/(^|\\.)youtube\\.com$/i.test(parsed.hostname)) {
+                return parsed.pathname === '/watch' ? parsed.searchParams.get('v')
+                  : parsed.pathname.match(/^\\/(?:shorts|embed|live)\\/([^/?]+)/)?.[1] || null;
+              }
+              return null;
+            })();
+            const key = youtubeId ? 'youtube:' + youtubeId : parsed.href;
+            if (found.has(key)) return;
+            const canonicalUrl = youtubeId ? 'https://www.youtube.com/watch?v=' + youtubeId : parsed.href;
+            found.set(key, {
+              url: canonicalUrl,
               label: label || parsed.pathname.split('/').pop() || 'Media resource',
               kind,
               thumbnail: thumbnail && /^https?:/i.test(thumbnail) ? thumbnail : '',
-              host: parsed.hostname,
-              sourceType: 'media'
+              host: youtubeId ? 'YouTube' : parsed.hostname,
+              sourceType
             });
           } catch {}
         };
@@ -143,6 +147,20 @@ async function send(url, title) {
   } catch (error) { setNotice(error.message || 'VANTA is unavailable.', 'error'); }
 }
 $('send-page').addEventListener('click', () => send(activeTab.url, activeTab.title));
+$('send-all').addEventListener('click', async () => {
+  const items = candidates.map(({ url, label }) => ({ url, title: label }));
+  if (!items.length) return;
+  $('send-all').disabled = true;
+  try {
+    const result = await chrome.runtime.sendMessage({ type: 'VANTA_SEND_MANY', items, source: 'extension-send-all' });
+    if (!result?.ok) throw new Error(result?.errors?.[0] || 'VANTA is unavailable.');
+    setNotice(`Sent ${result.sent} of ${result.total} media links to VANTA.`, result.sent === result.total ? 'success' : 'error');
+  } catch (error) {
+    setNotice(error.message || 'Could not send media links to VANTA.', 'error');
+  } finally {
+    $('send-all').disabled = false;
+  }
+});
 $('rescan').addEventListener('click', scanPage);
 document.querySelectorAll('.filter').forEach((button) => button.addEventListener('click', () => {
   activeFilter = button.dataset.filter;

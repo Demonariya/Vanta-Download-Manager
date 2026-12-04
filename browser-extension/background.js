@@ -1,5 +1,4 @@
 const BRIDGE = 'http://127.0.0.1:47831/download';
-const MENU_IDS = ['vanta-link', 'vanta-media', 'vanta-page', 'vanta-all-links'];
 
 async function sendToVanta(rawUrl, title = '', source = 'context-menu') {
   let parsed;
@@ -43,9 +42,26 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type !== 'VANTA_SEND') return;
-  sendToVanta(message.url, message.title, message.source || 'extension-popup')
-    .then((sent) => sendResponse({ ok: sent }))
-    .catch((error) => sendResponse({ ok: false, error: error.message }));
-  return true;
+  if (message?.type === 'VANTA_SEND') {
+    sendToVanta(message.url, message.title, message.source || 'extension-popup')
+      .then((sent) => sendResponse({ ok: sent }))
+      .catch((error) => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+  if (message?.type === 'VANTA_SEND_MANY') {
+    const items = Array.isArray(message.items) ? message.items.slice(0, 30) : [];
+    (async () => {
+      let sent = 0;
+      const errors = [];
+      for (const item of items) {
+        try {
+          if (await sendToVanta(item.url, item.title || '', message.source || 'extension-batch')) sent++;
+        } catch (error) {
+          errors.push(error?.message || 'Bridge request failed');
+        }
+      }
+      sendResponse({ ok: sent > 0, sent, total: items.length, errors: [...new Set(errors)] });
+    })();
+    return true;
+  }
 });

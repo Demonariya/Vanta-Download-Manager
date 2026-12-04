@@ -77,9 +77,33 @@
   chrome.runtime.onMessage.addListener((message) => {
     if (message?.type === 'VANTA_SCAN_AND_OPEN') {
       scan();
-      const urls = [...document.querySelectorAll(MEDIA_SELECTOR)].map((el) => el.currentSrc || el.src)
-        .filter((url) => /^https?:/i.test(url || '')).slice(0, 20);
-      if (urls.length) send(urls[0], document.title, 'context-menu-scan');
+      const unique = new Map();
+      const add = (raw, title) => {
+        try {
+          const url = new URL(raw, location.href);
+          if (!['http:', 'https:'].includes(url.protocol)) return;
+          url.hash = '';
+          if (/youtube\.com$/i.test(url.hostname) || /youtu\.be$/i.test(url.hostname)) {
+            const id = url.hostname === 'youtu.be'
+              ? url.pathname.slice(1).split('/')[0]
+              : url.searchParams.get('v') || url.pathname.match(/^\/(?:shorts|embed|live)\/([^/?]+)/)?.[1];
+            if (id) unique.set('youtube:' + id, { url: 'https://www.youtube.com/watch?v=' + id, title });
+            return;
+          }
+          unique.set(url.href, { url: url.href, title });
+        } catch {}
+      };
+      document.querySelectorAll('video,audio').forEach((el) => {
+        add(el.currentSrc || el.src, el.getAttribute('title') || document.title);
+        el.querySelectorAll('source').forEach((source) => add(source.src, document.title));
+      });
+      document.querySelectorAll('a[href]').forEach((anchor) => {
+        if (/youtube\.com|youtu\.be|\.(mp4|m4v|webm|mov|mp3|m4a|aac|flac|wav|ogg|opus)(?:$|[?#])/i.test(anchor.href)) {
+          add(anchor.href, anchor.textContent.trim() || document.title);
+        }
+      });
+      const items = [...unique.values()].slice(0, 30);
+      if (items.length) chrome.runtime.sendMessage({ type: 'VANTA_SEND_MANY', items, source: 'context-menu-scan' });
     }
   });
 })();

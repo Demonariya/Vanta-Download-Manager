@@ -77,10 +77,20 @@ pub fn start(app: AppHandle) {
                             let current = String::from_utf8_lossy(&buffer[..used]);
                             if let Some(split) = current.find("\r\n\r\n") {
                                 let headers = &current[..split];
+                                let request_line = headers.lines().next().unwrap_or("");
+                                // Health checks and CORS preflights have no request body.
+                                // Waiting for EOF here deadlocks fetch(): the browser waits
+                                // for our response while this socket waits for browser EOF.
+                                if request_line.starts_with("GET /health ")
+                                    || request_line.starts_with("OPTIONS ")
+                                {
+                                    break;
+                                }
                                 let content_length = headers.lines().find_map(|line| {
                                     let (name, value) = line.split_once(':')?;
                                     if name.eq_ignore_ascii_case("content-length") { value.trim().parse::<usize>().ok() } else { None }
                                 }).unwrap_or(0);
+                                if content_length > MAX_BODY { break; }
                                 let body_start = split + 4;
                                 if used >= body_start + content_length { break; }
                             }
