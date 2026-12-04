@@ -1161,6 +1161,7 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
                               <span className="shrink-0 rounded-md border border-[var(--vanta-border)] px-2 py-1 text-[9px] uppercase text-[var(--vanta-muted)]">{item.status}</span>
                             </div>
                             {item.mediaKind === 'video' ? (
+                              <>
                               <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 <label className="min-w-0 text-[10px] text-[var(--vanta-muted)]">Video quality
                                   <select value={item.formatId} onChange={(event) => updateBatchItem(item.url, { formatId: event.target.value })} className="mt-1 w-full rounded-lg border border-[var(--vanta-border)] bg-[var(--vanta-surface)] px-2 py-2 text-[11px] text-[var(--vanta-text)]">
@@ -1190,7 +1191,9 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
                                   Include auto-generated subtitles for selected languages
                                 </label>
                               </details>
+                              </>
                             ) : (
+                              <>
                               <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 <label className="min-w-0 text-[10px] text-[var(--vanta-muted)]">Audio format
                                   <select value={item.audioFormat} onChange={(event) => updateBatchItem(item.url, { audioFormat: event.target.value })} className="mt-1 w-full rounded-lg border border-[var(--vanta-border)] bg-[var(--vanta-surface)] px-2 py-2 text-[11px] text-[var(--vanta-text)]">
@@ -1211,6 +1214,7 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
                                 <button type="button" onClick={() => void handleBatchFindLyrics(item.url)} className="rounded-md px-2 py-1.5 text-[10px] font-medium text-[var(--vanta-accent)]">Find lyrics</button>
                                 {item.lyricsLrcContent && <span className="text-[10px] text-emerald-600">LRC ready to embed</span>}
                               </div>
+                              </>
                             )}
                           </article>
                         );
