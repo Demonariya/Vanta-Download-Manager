@@ -110,6 +110,21 @@ async function scanPage() {
       }
     });
     candidates = results?.[0]?.result || [];
+    const currentYouTubeId = getYouTubeId(tab.url);
+    if (currentYouTubeId) {
+      const canonicalUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(currentYouTubeId)}`;
+      candidates = [
+        {
+          url: canonicalUrl,
+          label: tab.title || 'Current YouTube video',
+          kind: 'video',
+          thumbnail: `https://i.ytimg.com/vi/${encodeURIComponent(currentYouTubeId)}/hqdefault.jpg`,
+          host: 'YouTube',
+          sourceType: 'media',
+        },
+        ...candidates.filter((item) => item.url !== canonicalUrl),
+      ];
+    }
   } catch {
     candidates = [];
     setNotice('This page does not allow inspection, or the browser restricted access.', 'error');
