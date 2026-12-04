@@ -87,12 +87,20 @@ async function scanPage() {
           add(meta.content, ogTitle || 'Page media', kind, ogImage);
         });
         document.querySelectorAll('a[href]').forEach((anchor) => {
-          if (/\.(mp4|m4v|webm|mov|mp3|m4a|aac|flac|wav|ogg|opus)(?:$|[?#])/i.test(anchor.href)) {
-            const kind = /\.(mp3|m4a|aac|flac|wav|ogg|opus)(?:$|[?#])/i.test(anchor.href) ? 'audio' : 'video';
-            add(anchor.href, anchor.textContent.trim() || anchor.href.split('/').pop(), kind, '');
-            const item = found.get(new URL(anchor.href, location.href).href);
-            if (item) item.sourceType = 'direct';
-          }
+          const href = anchor.href;
+          const isYouTubeVideo = /youtube\.com|youtu\.be/i.test(href)
+            && /(?:[?&]v=|\/(?:shorts|embed|live)\/)/i.test(href);
+          const isDirectMedia = /\.(mp4|m4v|webm|mov|mp3|m4a|aac|flac|wav|ogg|opus)(?:$|[?#])/i.test(href);
+          if (!isYouTubeVideo && !isDirectMedia) return;
+          const isAudio = isDirectMedia && /\.(mp3|m4a|aac|flac|wav|ogg|opus)(?:$|[?#])/i.test(href);
+          const thumbnail = anchor.querySelector('img')?.currentSrc || anchor.querySelector('img')?.src || ogImage;
+          add(
+            href,
+            anchor.textContent.trim() || anchor.getAttribute('aria-label') || document.title,
+            isAudio ? 'audio' : 'video',
+            thumbnail,
+            isDirectMedia ? 'direct' : 'media'
+          );
         });
         if (!found.size && document.querySelector('video')) {
           const video = document.querySelector('video');

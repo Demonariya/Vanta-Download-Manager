@@ -7,7 +7,6 @@ import { DownloadProgressWindow } from './DownloadProgressWindow';
 
 export const ProgressWindowApp: React.FC = () => {
   const initialTaskId = new URLSearchParams(window.location.search).get('taskId') || '';
-  const [taskId, setTaskId] = useState(initialTaskId);
   const taskIdRef = useRef(initialTaskId);
   const [task, setTask] = useState<DownloadTask | null>(null);
   const [loading, setLoading] = useState(true);
@@ -18,7 +17,6 @@ export const ProgressWindowApp: React.FC = () => {
 
     const setSelectedTask = (id: string) => {
       taskIdRef.current = id;
-      setTaskId(id);
       void api.getTasks().then((items) => {
         if (!disposed) setTask(items.find((item) => item.id === id) || null);
       }).catch((error) => {
