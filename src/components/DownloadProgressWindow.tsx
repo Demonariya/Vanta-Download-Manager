@@ -62,8 +62,8 @@ export const DownloadProgressWindow: React.FC<DownloadProgressWindowProps> = ({
   const recentLogs = (task.logs || []).slice(-4).reverse();
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="download-progress-title" className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--vanta-border-strong)] bg-[var(--vanta-surface)] shadow-2xl">
+    <div className="flex h-screen min-h-0 w-full flex-col overflow-hidden bg-[var(--vanta-bg)] text-[var(--vanta-text)]">
+      <section role="main" aria-labelledby="download-progress-title" className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[var(--vanta-surface)]">
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--vanta-border)] bg-[var(--vanta-surface-2)] px-4 py-3.5 sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--vanta-border)] bg-[var(--vanta-surface)] text-[var(--vanta-accent)]"><Activity className="h-4 w-4" /></div>

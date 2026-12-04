@@ -111,6 +111,7 @@ async function scanPage() {
 
 function renderCandidates() {
   $('count').textContent = `${candidates.length} found`;
+  $('send-all').disabled = candidates.length === 0;
   const visible = candidates.filter((item) => activeFilter === 'all' || item.kind === activeFilter || (activeFilter === 'links' && item.sourceType === 'direct'));
   const root = $('candidates'); root.replaceChildren();
   if (!visible.length) {

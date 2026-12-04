@@ -4,7 +4,8 @@
  */
 
 import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
-import { listen } from '@tauri-apps/api/event';
+import { emit, listen } from '@tauri-apps/api/event';
+import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   DownloadQueue,
@@ -35,7 +36,6 @@ import { ActionToolbar } from './components/ActionToolbar';
 import { StatusBar } from './components/StatusBar';
 
 const DownloadDetailsDrawer = lazy(() => import('./components/DownloadDetailsDrawer').then((module) => ({ default: module.DownloadDetailsDrawer })));
-const DownloadProgressWindow = lazy(() => import('./components/DownloadProgressWindow').then((module) => ({ default: module.DownloadProgressWindow })));
 const HistoryView = lazy(() => import('./components/HistoryView').then((module) => ({ default: module.HistoryView })));
 const DiagnosticsView = lazy(() => import('./components/DiagnosticsView').then((module) => ({ default: module.DiagnosticsView })));
 const SettingsView = lazy(() => import('./components/SettingsView').then((module) => ({ default: module.SettingsView })));
@@ -83,8 +83,6 @@ export default function App() {
   const [queues, setQueues] = useState<DownloadQueue[]>([{ id: 'main', name: 'Main Queue', is_default: true, is_paused: false, queue_order: 0, max_concurrent_downloads: 0, bandwidth_limit_kbps: 0 }]);
   const [selectedQueueId, setSelectedQueueId] = useState('all');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
-  const [isProgressMonitorOpen, setIsProgressMonitorOpen] = useState(false);
-  const [progressMonitorTaskId, setProgressMonitorTaskId] = useState<string | null>(null);
 
   const [engineStatus, setEngineStatus] = useState<EngineStatusMap | null>(
     createInitialCheckingEngineStatus
@@ -402,6 +400,37 @@ export default function App() {
     setIsNewDownloadOpen(true);
   };
 
+  const openProgressWindow = async (taskId: string) => {
+    try {
+      const label = 'download-progress';
+      const existing = await WebviewWindow.getByLabel(label);
+      if (existing) {
+        await emit('download-progress-select-task', { taskId });
+        await existing.show();
+        await existing.unminimize();
+        await existing.setFocus();
+        return;
+      }
+      const window = new WebviewWindow(label, {
+        url: `index.html?window=progress&taskId=${encodeURIComponent(taskId)}`,
+        title: 'VANTA · Download Progress',
+        width: 760,
+        height: 680,
+        minWidth: 560,
+        minHeight: 480,
+        resizable: true,
+        center: true,
+        focus: true,
+        theme: 'Dark',
+      });
+      window.once('tauri://error', (event) => {
+        console.error('Could not open the separate download progress window:', event);
+      });
+    } catch (error) {
+      console.error('Could not open the separate download progress window:', error);
+    }
+  };
+
   const handleSaveSettings = async (patch: Partial<AppSettings>): Promise<AppSettings> => {
     const prevTheme = theme;
     if (patch.theme) {
@@ -638,7 +667,7 @@ export default function App() {
                 task={selectedTask}
                 onClose={() => setSelectedTaskId(null)}
                 onRetryTask={(id) => api.retryTask(id)}
-                onOpenProgress={() => { setProgressMonitorTaskId(selectedTask?.id || null); setIsProgressMonitorOpen(true); }}
+                onOpenProgress={() => { if (selectedTask) void openProgressWindow(selectedTask.id); }}
               />
                 </Suspense>
               )}
@@ -647,18 +676,6 @@ export default function App() {
       </div>
 
       <StatusBar tasks={tasks} />
-
-      <Suspense fallback={null}>
-        <DownloadProgressWindow
-        task={isProgressMonitorOpen ? tasks.find((item) => item.id === progressMonitorTaskId) || null : null}
-        onClose={() => { setIsProgressMonitorOpen(false); setProgressMonitorTaskId(null); }}
-        onPause={(id) => api.pauseTask(id)}
-        onResume={(id) => api.resumeTask(id)}
-        onCancel={(id) => api.cancelTask(id)}
-        onRetry={(id) => api.retryTask(id)}
-        onOpenFolder={(task) => api.openTaskFolder(task)}
-      />
-      </Suspense>
 
       {/* New Download Modal */}
       <Suspense fallback={null}>
