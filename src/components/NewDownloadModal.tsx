@@ -2021,7 +2021,13 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
               type="button"
               disabled={
                 isSubmitting ||
-                (mode === 'single' ? !url.trim() : batchValidation.valid.length === 0)
+                isInspectingBatch ||
+                (mode === 'single'
+                  ? !url.trim()
+                  : batchValidation.valid.length === 0
+                    || batchItems.length !== batchValidation.valid.length
+                    || batchItems.some((item) => item.status === 'pending')
+                    || batchItems.every((item) => !item.selected))
               }
               onClick={() => handleSubmit(false)}
               className="px-4 py-2 bg-[var(--vanta-accent)] hover:bg-[var(--vanta-accent-hover)] disabled:opacity-40 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
@@ -2033,7 +2039,9 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
               )}
               <span>
                 {mode === 'batch'
-                  ? `Queue ${batchValidation.valid.length} URL${batchValidation.valid.length === 1 ? '' : 's'}`
+                  ? batchItems.length === batchValidation.valid.length
+                    ? `Queue ${batchItems.filter((item) => item.selected).length} selected`
+                    : `Analyze ${batchValidation.valid.length} URL${batchValidation.valid.length === 1 ? '' : 's'}`
                   : 'Start Download'}
               </span>
             </button>
