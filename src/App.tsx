@@ -432,7 +432,7 @@ export default function App() {
         resizable: true,
         center: true,
         focus: true,
-        theme: 'Dark',
+        theme: 'dark',
       });
       window.once('tauri://error', (event) => {
         console.error('Could not open the separate download progress window:', event);
