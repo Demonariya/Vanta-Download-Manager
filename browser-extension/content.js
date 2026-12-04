@@ -83,6 +83,9 @@
           const url = new URL(raw, location.href);
           if (!['http:', 'https:'].includes(url.protocol)) return;
           url.hash = '';
+          for (const key of [...url.searchParams.keys()]) {
+            if (/^(utm_|fbclid$|gclid$|si$|feature$)/i.test(key)) url.searchParams.delete(key);
+          }
           if (/youtube\.com$/i.test(url.hostname) || /youtu\.be$/i.test(url.hostname)) {
             const id = url.hostname === 'youtu.be'
               ? url.pathname.slice(1).split('/')[0]
