@@ -1137,10 +1137,10 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
                         const selectedOption = options.find((option) => option.formatSelector === item.formatId);
                         const selectedStreamId = item.formatId.split('/')[0].split('+')[0];
                         const selectedStream = item.metadata?.formats.find((format) => format.format_id === selectedStreamId);
-                        const subtitleOptions = [...new Map([
+                        const subtitleOptions = Array.from(new Map([
                           ...(item.metadata?.subtitles || []),
                           ...(item.metadata?.automatic_subtitles || []),
-                        ].map((subtitle) => [subtitle.code, subtitle])).values()];
+                        ].map((subtitle) => [subtitle.code, subtitle] as const)).values());
                         return (
                           <article key={item.url} className="rounded-xl border border-[var(--vanta-border)] bg-[var(--vanta-surface-2)] p-3">
                             <div className="flex min-w-0 items-start gap-2.5">
