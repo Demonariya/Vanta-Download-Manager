@@ -1,3 +1,5 @@
+import { invoke } from '@tauri-apps/api/core';
+
 export interface LyricsRecord {
   id: number;
   trackName: string;
@@ -157,7 +159,6 @@ export async function findTrackLyrics(input: {
   if (!title || !artist) throw new Error('Track title and artist are required to search lyrics.');
 
   if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
-    const { invoke } = await import('@tauri-apps/api/core');
     return invoke<LyricsRecord>('search_track_lyrics', {
       title,
       artist,
