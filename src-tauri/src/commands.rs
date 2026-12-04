@@ -530,14 +530,15 @@ fn subtitle_language_name(code: &str) -> &str {
     }
 }
 
-fn build_subtitle_args(languages: &[String], include_auto: bool) -> Vec<String> {
+fn build_subtitle_args(languages: &[String], include_auto: bool, output_container: &str) -> Vec<String> {
     if languages.is_empty() { return Vec::new(); }
+    let subtitle_format = if output_container.eq_ignore_ascii_case("webm") { "vtt" } else { "srt" };
     let mut args = vec!["--write-subs".to_string()];
     if include_auto { args.push("--write-auto-subs".to_string()); }
     args.extend([
         "--sub-langs".to_string(), languages.join(","),
         "--sub-format".to_string(), "best".to_string(),
-        "--convert-subs".to_string(), "srt".to_string(),
+        "--convert-subs".to_string(), subtitle_format.to_string(),
         "--embed-subs".to_string(),
         "--ppa".to_string(),
         "EmbedSubtitle+ffmpeg_o:-disposition:s:0 default".to_string(),
@@ -3714,9 +3715,17 @@ fn run_download_task_blocking(app: &AppHandle, task_id: &str) {
         }
 
         if !is_spotdl && !task.is_audio_only {
+            let output_container = match task.ext.to_ascii_lowercase().as_str() {
+                "mp4" | "m4v" => "mp4",
+                "mkv" => "mkv",
+                "webm" => "webm",
+                "mov" => "mov",
+                _ => "mp4",
+            };
             args.extend(build_subtitle_args(
                 &task.subtitle_languages,
                 task.write_auto_subtitles,
+                output_container,
             ));
         }
 
@@ -4746,3 +4755,25 @@ mod media_embedding_tests {
         assert_eq!(subtitle_language_name("unknown"), "Subtitle");
     }
 }
+
+#[cfg(test)]
+mod subtitle_argument_tests {
+    use super::build_subtitle_args;
+
+    #[test]
+    fn webm_uses_webvtt_for_embedded_subtitles() {
+        let args = build_subtitle_args(&["en".to_string()], true, "webm");
+        assert!(args.windows(2).any(|pair| pair == ["--convert-subs", "vtt"]));
+        assert!(args.iter().any(|arg| arg == "--embed-subs"));
+        assert!(args.iter().any(|arg| arg == "--write-auto-subs"));
+    }
+
+    #[test]
+    fn mp4_keeps_srt_conversion_and_does_not_force_remux() {
+        let args = build_subtitle_args(&["fa".to_string()], false, "mp4");
+        assert!(args.windows(2).any(|pair| pair == ["--convert-subs", "srt"]));
+        assert!(!args.iter().any(|arg| arg == "--remux-video"));
+        assert!(!args.iter().any(|arg| arg == "--write-auto-subs"));
+    }
+}
+
