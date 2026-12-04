@@ -149,7 +149,18 @@ export const ActionToolbar: React.FC<ActionToolbarProps> = ({
       <ToolbarButton label="New Download" icon={Plus} onClick={onNewDownload} primary />
       <div className="h-7 shrink-0 border-l border-[var(--vanta-border-strong)]" />
       <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:thin]">
-        {actionOrder.filter((id) => visibility[id]).map((id) => {
+        {actionOrder.filter((id) => {
+          if (!visibility[id]) return false;
+          const available: Record<ToolbarActionId, boolean> = {
+            resume: canResume,
+            pause: canPause,
+            retry: canRetry,
+            pauseAll: activeCount > 0,
+            resumeAll: pausedCount > 0,
+            delete: Boolean(selectedTask),
+          };
+          return available[id];
+        }).map((id) => {
           const action = actions[id];
           return (
             <React.Fragment key={id}>

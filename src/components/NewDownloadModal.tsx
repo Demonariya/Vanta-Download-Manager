@@ -528,6 +528,10 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
         setExtractError('Analyze the batch links before starting downloads.');
         return;
       }
+      if (batchItems.some((item) => item.status === 'pending')) {
+        setExtractError('Wait for the current batch inspection to finish before starting downloads.');
+        return;
+      }
       setIsSubmitting(true);
       setExtractError(null);
       try {
