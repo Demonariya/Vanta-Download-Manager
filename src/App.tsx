@@ -110,6 +110,7 @@ export default function App() {
   // Modals & Clipboard
   const [isNewDownloadOpen, setIsNewDownloadOpen] = useState(false);
   const [initialInspectUrl, setInitialInspectUrl] = useState('');
+  const [initialBatchUrls, setInitialBatchUrls] = useState('');
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isSafeCloseOpen, setIsSafeCloseOpen] = useState(false);
   const [clipboardUrl, setClipboardUrl] = useState<string | null>(null);
@@ -132,10 +133,20 @@ export default function App() {
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let cancelled = false;
-    void listen<{ url: string; title?: string; source?: string }>('browser-download-request', async (event) => {
+    void listen<{ url?: string; urls?: string[]; title?: string; source?: string }>('browser-download-request', async (event) => {
       const request = event.payload;
-      if (!request?.url || !/^https?:\/\//i.test(request.url)) return;
-      setInitialInspectUrl(request.url);
+      const batchUrls = Array.isArray(request?.urls)
+        ? request.urls.filter((value) => typeof value === 'string' && /^https?:\/\//i.test(value))
+        : [];
+      if (batchUrls.length > 0) {
+        setInitialInspectUrl('');
+        setInitialBatchUrls([...new Set(batchUrls)].join('\n'));
+      } else if (request?.url && /^https?:\/\//i.test(request.url)) {
+        setInitialBatchUrls('');
+        setInitialInspectUrl(request.url);
+      } else {
+        return;
+      }
       setIsNewDownloadOpen(true);
       try {
         const current = getCurrentWindow();
@@ -683,8 +694,9 @@ export default function App() {
       <Suspense fallback={null}>
         <NewDownloadModal
         isOpen={isNewDownloadOpen}
-        onClose={() => setIsNewDownloadOpen(false)}
+        onClose={() => { setIsNewDownloadOpen(false); setInitialBatchUrls(''); }}
         initialUrl={initialInspectUrl}
+        initialBatchUrls={initialBatchUrls}
         tasks={tasks}
         settings={settings}
         queues={queues}

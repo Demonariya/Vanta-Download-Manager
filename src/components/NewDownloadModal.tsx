@@ -51,6 +51,7 @@ interface NewDownloadModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialUrl?: string;
+  initialBatchUrls?: string;
   tasks: DownloadTask[];
   settings: AppSettings | null;
   queues: DownloadQueue[];
@@ -87,6 +88,7 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
   isOpen,
   onClose,
   initialUrl = '',
+  initialBatchUrls = '',
   tasks,
   settings,
   queues,
@@ -276,9 +278,18 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
         if (settings.default_audio_bit_depth) setSelectedBitDepth(settings.default_audio_bit_depth);
         setOutputDir(settings.download_dir || '');
       }
-      if (initialUrl) {
+      if (initialBatchUrls) {
+        setMode('batch');
+        setBatchUrls(initialBatchUrls);
+        setBatchItems([]);
+        setUrl('');
+        setMetadata(null);
+        setExtractError(null);
+      } else if (initialUrl) {
         setMode('single');
         setUrl(initialUrl);
+        setBatchUrls('');
+        setBatchItems([]);
         setCustomFilename('');
         setSelectedTab(detectInspectedMediaKind(null, initialUrl));
         inspect(initialUrl);
@@ -286,7 +297,7 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
     } else {
       handleCancelInspection();
     }
-  }, [isOpen, initialUrl]);
+  }, [isOpen, initialUrl, initialBatchUrls]);
 
   useEffect(() => {
     if (!inlineCookieText.trim()) {

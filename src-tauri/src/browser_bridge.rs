@@ -8,7 +8,10 @@ const MAX_BODY: usize = 32 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BrowserDownloadRequest {
-    pub url: String,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub urls: Option<Vec<String>>,
     #[serde(default)]
     pub title: Option<String>,
     #[serde(default)]
@@ -149,12 +152,22 @@ pub fn start(app: AppHandle) {
                         return;
                     }
                 };
-                if !valid_media_url(&payload.url) {
-                    respond(&mut stream, "400 Bad Request", r#"{"ok":false,"error":"Only valid HTTP(S) URLs are accepted"}"#, origin).await;
+                let single_url_valid = payload.url.as_deref().is_some_and(valid_media_url);
+                let batch_urls_valid = payload.urls.as_ref().is_some_and(|urls| {
+                    !urls.is_empty() && urls.len() <= 30 && urls.iter().all(|url| valid_media_url(url))
+                });
+                if (payload.url.is_some() && payload.urls.is_some())
+                    || (!single_url_valid && !batch_urls_valid)
+                {
+                    respond(&mut stream, "400 Bad Request", r#"{"ok":false,"error":"Provide one valid HTTP(S) URL or a batch of up to 30 valid HTTP(S) URLs"}"#, origin).await;
                     return;
                 }
+                let accepted = payload.urls.as_ref().map(Vec::len).unwrap_or(1);
                 match app.emit("browser-download-request", payload) {
-                    Ok(()) => respond(&mut stream, "200 OK", r#"{"ok":true}"#, origin).await,
+                    Ok(()) => {
+                        let body = format!(r#"{{"ok":true,"accepted":{}}}"#, accepted);
+                        respond(&mut stream, "200 OK", &body, origin).await;
+                    }
                     Err(_) => respond(&mut stream, "503 Service Unavailable", r#"{"ok":false,"error":"VANTA could not receive the request"}"#, origin).await,
                 }
             });

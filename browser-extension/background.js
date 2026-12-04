@@ -50,17 +50,31 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
   if (message?.type === 'VANTA_SEND_MANY') {
     const items = Array.isArray(message.items) ? message.items.slice(0, 30) : [];
+    const urls = [...new Set(items.map((item) => {
+      try {
+        const parsed = new URL(item.url);
+        if (!['http:', 'https:'].includes(parsed.protocol)) return '';
+        parsed.hash = '';
+        return parsed.href;
+      } catch { return ''; }
+    }).filter(Boolean))];
     (async () => {
-      let sent = 0;
-      const errors = [];
-      for (const item of items) {
-        try {
-          if (await sendToVanta(item.url, item.title || '', message.source || 'extension-batch')) sent++;
-        } catch (error) {
-          errors.push(error?.message || 'Bridge request failed');
-        }
+      if (!urls.length) {
+        sendResponse({ ok: false, sent: 0, total: 0, errors: ['No valid media links were found.'] });
+        return;
       }
-      sendResponse({ ok: sent > 0, sent, total: items.length, errors: [...new Set(errors)] });
+      try {
+        const response = await fetch(BRIDGE, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ urls, source: message.source || 'extension-batch' })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.ok) throw new Error(result.error || 'VANTA is unavailable.');
+        sendResponse({ ok: true, sent: result.accepted || urls.length, total: urls.length, errors: [] });
+      } catch (error) {
+        sendResponse({ ok: false, sent: 0, total: urls.length, errors: [error?.message || 'Bridge request failed'] });
+      }
     })();
     return true;
   }
