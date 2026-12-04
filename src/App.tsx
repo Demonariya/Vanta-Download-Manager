@@ -608,9 +608,6 @@ export default function App() {
 
           {activeTab === 'downloads' && (
             <ActionToolbar
-              onNewDownload={() => {
-                void openNewDownloadWindow();
-              }}
               selectedTask={selectedTask}
               activeCount={activeCount}
               pausedCount={pausedCount}
