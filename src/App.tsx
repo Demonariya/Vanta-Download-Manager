@@ -115,6 +115,8 @@ export default function App() {
   const [installProgress, setInstallProgress] = useState<Record<string, EngineInstallProgress>>({});
   const [isInstallingEngines, setIsInstallingEngines] = useState(false);
   const [engineInstallError, setEngineInstallError] = useState<string | null>(null);
+  const composerReadyRef = useRef(false);
+  const composerReadyWaitersRef = useRef<Array<() => void>>([]);
 
   const openNewDownloadWindow = useCallback(async (input: { url?: string; batchUrls?: string } = {}) => {
     try {
@@ -122,6 +124,15 @@ export default function App() {
       const existing = await WebviewWindow.getByLabel(label);
       const defaultQueueId = selectedQueueId === 'all' ? 'main' : selectedQueueId;
       if (existing) {
+        if (!composerReadyRef.current) {
+          await new Promise<void>((resolve) => {
+            const timeout = window.setTimeout(resolve, 1800);
+            composerReadyWaitersRef.current.push(() => {
+              window.clearTimeout(timeout);
+              resolve();
+            });
+          });
+        }
         await emit('new-download-set-input', { ...input, defaultQueueId });
         await existing.show();
         await existing.unminimize();
@@ -131,12 +142,14 @@ export default function App() {
       const params = new URLSearchParams({ window: 'new-download', queueId: defaultQueueId });
       if (input.url) params.set('url', input.url);
       if (input.batchUrls) params.set('batchUrls', input.batchUrls);
+      composerReadyRef.current = false;
       const composer = new WebviewWindow(label, {
         url: `index.html?${params.toString()}`,
         title: 'VANTA · New Download',
         width: 980, height: 820, minWidth: 760, minHeight: 620,
         resizable: true, center: true, focus: true, theme: 'dark',
       });
+      composer.once('tauri://destroyed', () => { composerReadyRef.current = false; });
       composer.once('tauri://error', (event) => console.error('Could not open the separate new-download window:', event));
     } catch (error) {
       console.error('Could not open the separate new-download window:', error);
@@ -177,9 +190,15 @@ export default function App() {
   }, [openNewDownloadWindow]);
 
   useEffect(() => {
+    let stopReady: (() => void) | undefined;
     let stopSettings: (() => void) | undefined;
     let stopCreated: (() => void) | undefined;
     let cancelled = false;
+    void listen('new-download-window-ready', () => {
+      composerReadyRef.current = true;
+      const waiters = composerReadyWaitersRef.current.splice(0);
+      waiters.forEach((resolve) => resolve());
+    }).then((stop) => { if (cancelled) stop(); else stopReady = stop; });
     void listen('new-download-open-cookie-settings', async () => {
       setActiveTab('settings');
       try {
@@ -197,6 +216,7 @@ export default function App() {
     }).then((stop) => { if (cancelled) stop(); else stopCreated = stop; });
     return () => {
       cancelled = true;
+      stopReady?.();
       stopSettings?.();
       stopCreated?.();
     };
