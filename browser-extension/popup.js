@@ -50,9 +50,12 @@ async function scanPage() {
             const parsed = new URL(raw, location.href);
             if (!['http:', 'https:'].includes(parsed.protocol)) return;
             parsed.hash = '';
+            parsed.hostname = parsed.hostname.toLowerCase();
+            parsed.pathname = parsed.pathname.replace(/\/+$/, '') || '/';
             for (const key of [...parsed.searchParams.keys()]) {
-              if (/^(utm_|fbclid$|gclid$|si$|feature$)/i.test(key)) parsed.searchParams.delete(key);
+              if (/^(utm_|fbclid$|gclid$|dclid$|msclkid$|yclid$|si$|feature$|pp$|ref$|ref_src$|spm$|igshid$|mc_cid$|mc_eid$)/i.test(key)) parsed.searchParams.delete(key);
             }
+            parsed.searchParams.sort();
             const youtubeId = (() => {
               if (parsed.hostname === 'youtu.be') return parsed.pathname.slice(1).split('/')[0] || null;
               if (/(^|\.)youtube\.com$/i.test(parsed.hostname)) {
@@ -76,17 +79,23 @@ async function scanPage() {
         };
         const ogTitle = document.querySelector('meta[property="og:title"]')?.content || document.title;
         const ogImage = document.querySelector('meta[property="og:image"]')?.content || '';
-        document.querySelectorAll('video,audio').forEach((el) => {
+        // Traverse open shadow roots used by media feeds and video-card components.
+        const roots = [document];
+        for (let index = 0; index < roots.length; index += 1) {
+          roots[index].querySelectorAll('*').forEach((node) => { if (node.shadowRoot) roots.push(node.shadowRoot); });
+        }
+        const queryAll = (selector) => roots.flatMap((root) => Array.from(root.querySelectorAll(selector)));
+        queryAll('video,audio').forEach((el) => {
           const kind = el.tagName.toLowerCase();
           const poster = el.tagName === 'VIDEO' ? (el.poster || ogImage) : '';
           add(el.currentSrc || el.src, el.getAttribute('aria-label') || el.getAttribute('title') || ogTitle || kind, kind, poster);
           el.querySelectorAll('source').forEach((source) => add(source.src, source.type || kind + ' source', kind, poster));
         });
-        document.querySelectorAll('meta[property="og:video"],meta[property="og:audio"],meta[name="twitter:player:stream"]').forEach((meta) => {
+        queryAll('meta[property="og:video"],meta[property="og:audio"],meta[name="twitter:player:stream"]').forEach((meta) => {
           const kind = meta.getAttribute('property')?.includes('audio') ? 'audio' : 'video';
           add(meta.content, ogTitle || 'Page media', kind, ogImage);
         });
-        document.querySelectorAll('a[href]').forEach((anchor) => {
+        queryAll('a[href]').forEach((anchor) => {
           const href = anchor.href;
           const isYouTubeVideo = /youtube\.com|youtu\.be/i.test(href)
             && /(?:[?&]v=|\/(?:shorts|embed|live)\/)/i.test(href);
@@ -102,8 +111,16 @@ async function scanPage() {
             isDirectMedia ? 'direct' : 'media'
           );
         });
-        if (!found.size && document.querySelector('video')) {
-          const video = document.querySelector('video');
+        // Video feeds often keep card title and thumbnail outside the anchor itself.
+        queryAll('ytd-rich-item-renderer,ytd-video-renderer,ytd-compact-video-renderer,ytd-grid-video-renderer,ytd-playlist-video-renderer').forEach((card) => {
+          const anchor = card.querySelector('a#thumbnail[href],a.yt-simple-endpoint[href],a[href*="watch?v="]');
+          if (!anchor) return;
+          const image = card.querySelector('img');
+          const title = card.querySelector('#video-title,[title]')?.getAttribute('title') || card.querySelector('#video-title')?.textContent?.trim() || anchor.getAttribute('aria-label') || document.title;
+          add(anchor.href, title, 'video', image?.currentSrc || image?.src || ogImage);
+        });
+        if (!found.size && queryAll('video').length) {
+          const video = queryAll('video')[0];
           add(location.href, ogTitle || 'Video page', 'video', video.poster || ogImage);
         }
         return Array.from(found.values()).slice(0, 30);
