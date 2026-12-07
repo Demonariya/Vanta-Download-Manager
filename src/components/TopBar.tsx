@@ -14,12 +14,14 @@ interface TopBarProps {
   theme: ThemeMode;
   onCycleTheme: () => void;
   onToggleMobileMenu?: () => void;
+  showDownloadEntry?: boolean;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
   onOpenNewDownload, onAddUrl, onOpenNotifications, unreadNotificationsCount,
   searchQuery, setSearchQuery,
   theme, onCycleTheme, onToggleMobileMenu,
+  showDownloadEntry = true,
 }) => {
   const ThemeIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
   const isUrl = /^(https?:\/\/|spotify:)/i.test(searchQuery.trim());
@@ -42,7 +44,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         </button>
       )}
 
-      <form className="relative flex-1 min-w-0 flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); handleAdd(); }}>
+      {showDownloadEntry && <form className="relative flex-1 min-w-0 flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); handleAdd(); }}>
         <div className="relative flex-1 min-w-0">
           <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--vanta-muted)]" />
           <input
@@ -58,7 +60,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Plus className="w-4 h-4" />
           <span className="hidden min-[520px]:inline">Add</span>
         </button>
-      </form>
+      </form>}
 
       <div className="flex items-center gap-1 shrink-0">
         <button type="button" onClick={onCycleTheme} title={`Theme: ${theme}`} aria-label="Switch theme"

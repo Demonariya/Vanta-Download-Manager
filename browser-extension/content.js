@@ -39,7 +39,12 @@
       const parent = media.parentElement;
       if (!parent) return;
       const position = getComputedStyle(parent).position;
-      if (position === 'static') parent.dataset.vantaPosition = parent.style.position;
+      if (parent.dataset.vantaOverlayCount === undefined) {
+        parent.dataset.vantaPosition = position === 'static' ? parent.style.position : '';
+        parent.dataset.vantaPositionChanged = position === 'static' ? '1' : '0';
+        parent.dataset.vantaOverlayCount = '0';
+      }
+      parent.dataset.vantaOverlayCount = String(Number(parent.dataset.vantaOverlayCount) + 1);
       if (position === 'static') parent.style.position = 'relative';
       parent.append(button);
       media.dataset.vantaButton = '1';
@@ -53,6 +58,15 @@
         if (!button.matches(':hover')) {
           button.remove();
           delete media.dataset.vantaButton;
+          const remaining = Math.max(0, Number(parent.dataset.vantaOverlayCount || 1) - 1);
+          if (remaining === 0) {
+            if (parent.dataset.vantaPositionChanged === '1') parent.style.position = parent.dataset.vantaPosition || '';
+            delete parent.dataset.vantaPosition;
+            delete parent.dataset.vantaPositionChanged;
+            delete parent.dataset.vantaOverlayCount;
+          } else {
+            parent.dataset.vantaOverlayCount = String(remaining);
+          }
           media.removeEventListener('mouseleave', cleanup);
         }
       };

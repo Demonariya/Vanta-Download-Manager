@@ -64,7 +64,15 @@ export const NewDownloadWindowApp: React.FC = () => {
   }, []);
 
   const closeWindow = () => {
-    void getCurrentWindow().close();
+    const window = getCurrentWindow();
+    void window.close().catch(async (closeError) => {
+      console.error('Could not close the new-download window:', closeError);
+      try {
+        await window.hide();
+      } catch (hideError) {
+        console.error('Could not hide the new-download window:', hideError);
+      }
+    });
   };
 
   const refreshTasks = async () => {

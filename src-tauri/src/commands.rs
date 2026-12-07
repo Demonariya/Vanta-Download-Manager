@@ -2445,6 +2445,7 @@ fn schedule_next_with_manual_tasks(
     }
     let tasks = state.get_tasks();
     let queues = state.get_queues();
+    let active_workers = state.active_workers.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let paused_queues: HashSet<String> = queues.iter()
         .filter(|queue| queue.is_paused)
         .map(|queue| queue.id.clone())
@@ -2468,6 +2469,7 @@ fn schedule_next_with_manual_tasks(
         .into_iter()
         .filter(|task| {
             if task.status != TaskStatus::Queued
+                || active_workers.contains(&task.id)
                 || !should_bypass_paused_queue(
                     paused_queues.contains(&task.queue_id),
                     &task.id,
@@ -2524,6 +2526,7 @@ fn schedule_next_with_manual_tasks(
         }
         state.upsert_task(&next_task);
         let _ = app.emit("task_updated", &next_task);
+        state.active_workers.lock().unwrap_or_else(|e| e.into_inner()).insert(next_task.id.clone());
 
         let app_clone = app.clone();
         let task_id = next_task.id.clone();
@@ -2637,6 +2640,7 @@ async fn run_download_task(app: AppHandle, task_id: String) {
 
     let state = app.state::<AppState>();
     clear_scheduler_managed_task(&task_id);
+    state.active_workers.lock().unwrap_or_else(|e| e.into_inner()).remove(&task_id);
     schedule_next(&app, &state);
 }
 
@@ -3573,7 +3577,7 @@ fn run_download_task_blocking(app: &AppHandle, task_id: &str) {
             "--progress-delta".to_string(),
             "0.2".to_string(),
             "--progress-template".to_string(),
-            "download:%(progress._percent_str)s|%(progress._downloaded_bytes_str)s|%(progress._total_bytes_str)s|%(progress._total_bytes_estimate_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.status)s".to_string(),
+            "download:%(progress._percent_str)s|%(progress._downloaded_bytes_str)s|%(progress._total_bytes_str)s|%(progress._total_bytes_estimate_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.status)s|%(progress.fragment_index)s|%(progress.fragment_count)s".to_string(),
             "--print".to_string(),
             "before_dl:VANTA_META:%(id)s\t%(title)s\t%(uploader)s\t%(duration)s\t%(thumbnail)s".to_string(),
             "--print".to_string(),
@@ -4045,7 +4049,7 @@ fn run_download_task_blocking(app: &AppHandle, task_id: &str) {
                 return true;
             }
 
-            // Parse 7-field or 6-field pipe progress template OR standard [download] progress line
+            // Parse fragment-aware progress, legacy pipe templates, or standard [download] lines.
             let parsed_progress = if trimmed.contains('|') {
                 let parts: Vec<&str> = trimmed.split('|').collect();
                 if parts.len() >= 7 {
@@ -4059,7 +4063,9 @@ fn run_download_task_blocking(app: &AppHandle, task_id: &str) {
                     let speed_bytes = crate::parse_bytes(parts[4].trim_end_matches("/s")) as f64;
                     let eta_raw = Some(parts[5].trim().to_string());
                     let phase = parts[6].trim().to_string();
-                    Some((pct_val, downloaded, total, estimated_total, speed_bytes, eta_raw, phase))
+                    let fragment_index = parts.get(7).and_then(|value| value.trim().parse::<u64>().ok());
+                    let fragment_count = parts.get(8).and_then(|value| value.trim().parse::<u64>().ok());
+                    Some((pct_val, downloaded, total, estimated_total, speed_bytes, eta_raw, phase, fragment_index, fragment_count))
                 } else if parts.len() >= 6 {
                     let pct_raw = parts[0].trim().trim_end_matches('%').trim();
                     let pct_val = pct_raw.parse::<f64>().ok().filter(|v| v.is_finite());
@@ -4069,17 +4075,17 @@ fn run_download_task_blocking(app: &AppHandle, task_id: &str) {
                     let speed_bytes = crate::parse_bytes(parts[3].trim_end_matches("/s")) as f64;
                     let eta_raw = Some(parts[4].trim().to_string());
                     let phase = parts[5].trim().to_string();
-                    Some((pct_val, downloaded, total, estimated_total, speed_bytes, eta_raw, phase))
+                    Some((pct_val, downloaded, total, estimated_total, speed_bytes, eta_raw, phase, None, None))
                 } else {
                     None
                 }
             } else {
                 extract_bracket_ytdlp_metrics(trimmed).map(|(pct_val, dl, tot, spd, eta)| {
-                    (pct_val, dl, 0, tot, spd, eta, "downloading".to_string())
+                    (pct_val, dl, 0, tot, spd, eta, "downloading".to_string(), None, None)
                 })
             };
 
-            if let Some((pct_val, raw_downloaded, raw_exact_total, raw_estimated_total, speed_bytes, eta_raw, phase_raw)) =
+            if let Some((pct_val, raw_downloaded, raw_exact_total, raw_estimated_total, speed_bytes, eta_raw, phase_raw, fragment_index, fragment_count)) =
                 parsed_progress
             {
                 tel.last_activity_at = Instant::now();
@@ -4134,12 +4140,16 @@ fn run_download_task_blocking(app: &AppHandle, task_id: &str) {
                 } else {
                     TaskStatus::Downloading
                 };
-                let next_phase = if phase_raw.eq_ignore_ascii_case("finished")
+                let base_phase = if phase_raw.eq_ignore_ascii_case("finished")
                     || phase_raw.eq_ignore_ascii_case("processing")
                 {
                     "Finalizing downloaded stream...".to_string()
                 } else {
                     "Downloading media stream...".to_string()
+                };
+                let next_phase = match (fragment_index, fragment_count) {
+                    (Some(index), Some(count)) if count > 0 => format!("{} · fragment {}/{}", base_phase, index.max(1), count),
+                    _ => base_phase,
                 };
 
                 let phase_or_status_changed = current.status != next_status || current.current_phase != next_phase;

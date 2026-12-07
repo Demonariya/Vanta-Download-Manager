@@ -2,6 +2,7 @@ const $ = (id) => document.getElementById(id);
 let activeTab = null;
 let candidates = [];
 let activeFilter = 'all';
+let scanVersion = 0;
 
 function setNotice(message, type = '') {
   const node = $('notice'); node.textContent = message; node.className = `notice visible ${type}`;
@@ -29,7 +30,18 @@ function getYouTubeId(rawUrl) {
 }
 
 async function scanPage() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const version = ++scanVersion;
+  let tab;
+  try {
+    [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  } catch {
+    if (version !== scanVersion) return;
+    candidates = [];
+    setNotice('Could not access the current browser tab.', 'error');
+    renderCandidates();
+    return;
+  }
+  if (version !== scanVersion) return;
   activeTab = tab;
   $('page-title').textContent = tab?.title || 'Untitled page';
   $('page-url').textContent = tab?.url || '';
@@ -138,6 +150,7 @@ async function scanPage() {
         return Array.from(found.values()).slice(0, 30);
       }
     });
+    if (version !== scanVersion) return;
     candidates = results?.[0]?.result || [];
     const currentYouTubeId = getYouTubeId(tab.url);
     if (currentYouTubeId) {
@@ -155,6 +168,7 @@ async function scanPage() {
       ];
     }
   } catch {
+    if (version !== scanVersion) return;
     candidates = [];
     setNotice('This page does not allow inspection, or the browser restricted access.', 'error');
   }

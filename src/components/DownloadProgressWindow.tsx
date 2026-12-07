@@ -59,6 +59,9 @@ export const DownloadProgressWindow: React.FC<DownloadProgressWindowProps> = ({
   const speed = task.status === 'downloading' && task.speed_bytes_per_sec > 0 ? task.speed_str : '—';
   const elapsed = (task.elapsed_seconds ?? 0) > 0 ? formatDuration(task.elapsed_seconds ?? 0) : '—';
   const connectionCount = (task.active_connections ?? 0) > 0 ? String(task.active_connections) : 'Not reported';
+  const fragmentProgress = task.current_phase.match(/\bfragment\s+(\d+)\s*\/\s*(\d+)/i);
+  const fragmentLabel = fragmentProgress ? `${fragmentProgress[1]} / ${fragmentProgress[2]}`
+    : task.engine === 'yt-dlp' && isActive ? 'Waiting for engine details' : 'Not available for this stream';
   const recentLogs = (task.logs || []).slice(-4).reverse();
 
   return (
@@ -108,7 +111,7 @@ export const DownloadProgressWindow: React.FC<DownloadProgressWindowProps> = ({
               <div className="text-[11px] font-medium text-[var(--vanta-muted)]">Engine telemetry</div>
               <div className="mt-1 space-y-1 text-xs text-[var(--vanta-text)]">
                 <div className="flex justify-between gap-2"><span className="text-[var(--vanta-muted)]">Engine</span><span>{task.engine}</span></div>
-                <div className="flex items-start justify-between gap-3"><span className="shrink-0 text-[var(--vanta-muted)]">Fragments</span><span className="max-w-[68%] text-right leading-relaxed">Not exposed by current engine telemetry</span></div>
+                <div className="flex items-start justify-between gap-3"><span className="shrink-0 text-[var(--vanta-muted)]">Fragments</span><span className="max-w-[68%] text-right leading-relaxed" title={fragmentProgress ? `${fragmentProgress[1]} of ${fragmentProgress[2]} fragments` : undefined}>{fragmentLabel}</span></div>
                 <div className="flex justify-between gap-2"><span className="text-[var(--vanta-muted)]">Phase</span><span className="max-w-[65%] truncate text-right" title={task.current_phase}>{task.current_phase || getStatusLabel(task.status)}</span></div>
               </div>
             </div>

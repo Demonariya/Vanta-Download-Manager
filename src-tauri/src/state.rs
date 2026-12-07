@@ -5,7 +5,7 @@ use crate::models::{
 };
 use crate::process;
 use rusqlite::{params, Connection};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -38,6 +38,8 @@ pub struct AppState {
     pub settings_file_lock: Mutex<()>,
     /// Serializes queue scheduling snapshots and task claims across concurrent commands.
     pub scheduler_lock: Mutex<()>,
+    /// Prevents a resumed task from starting until its interrupted worker has exited.
+    pub active_workers: Mutex<HashSet<String>>,
     pub active_processes: Arc<Mutex<HashMap<String, u32>>>,
     pub active_inspections: Arc<Mutex<HashMap<String, TrackedInspection>>>,
     pub cached_engine_status: Mutex<Option<(Instant, EngineStatusMap)>>,
@@ -362,6 +364,7 @@ impl AppState {
             db: Mutex::new(conn),
             settings_file_lock: Mutex::new(()),
             scheduler_lock: Mutex::new(()),
+            active_workers: Mutex::new(HashSet::new()),
             active_processes: Arc::new(Mutex::new(HashMap::new())),
             active_inspections: Arc::new(Mutex::new(HashMap::new())),
             cached_engine_status: Mutex::new(None),

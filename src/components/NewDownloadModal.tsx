@@ -230,6 +230,11 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
 
   const handleCloseModal = () => {
     setLrcFile(null);
+    setUrl('');
+    setBatchUrls('');
+    setMetadata(null);
+    setBatchItems([]);
+    setExtractError(null);
     handleCancelInspection();
     onClose();
   };

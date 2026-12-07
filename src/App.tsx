@@ -628,6 +628,7 @@ export default function App() {
             theme={theme}
             onCycleTheme={handleCycleTheme}
             onToggleMobileMenu={() => setIsMobileMenuOpen((v) => !v)}
+            showDownloadEntry={activeTab !== 'settings'}
           />
 
           {activeTab === 'downloads' && (
