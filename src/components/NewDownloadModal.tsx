@@ -52,6 +52,7 @@ interface NewDownloadModalProps {
   onClose: () => void;
   initialUrl?: string;
   initialBatchUrls?: string;
+  initialBrowserCookies?: string;
   tasks: DownloadTask[];
   settings: AppSettings | null;
   queues: DownloadQueue[];
@@ -93,6 +94,7 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
   onClose,
   initialUrl = '',
   initialBatchUrls = '',
+  initialBrowserCookies = '',
   tasks,
   settings,
   queues,
@@ -122,6 +124,13 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
   const [cookieStatus, setCookieStatus] = useState<CookieStatus | null>(null);
   const [showInlineCookieImport, setShowInlineCookieImport] = useState(false);
   const [inlineCookieText, setInlineCookieText] = useState('');
+  const browserCookiesForUrl = (targetUrl: string) => {
+    if (!initialBrowserCookies || !initialUrl) return undefined;
+    try {
+      return new URL(targetUrl).hostname.toLowerCase() === new URL(initialUrl).hostname.toLowerCase()
+        ? initialBrowserCookies : undefined;
+    } catch { return undefined; }
+  };
   const [inlineCookieValidation, setInlineCookieValidation] = useState<CookieValidationResult | null>(null);
   const [inlineCookieError, setInlineCookieError] = useState<string | null>(null);
   const [savingInlineCookies, setSavingInlineCookies] = useState(false);
@@ -754,6 +763,7 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
         }
         await api.createTask({
           url: checked.normalized,
+          browser_cookies: browserCookiesForUrl(checked.normalized),
           queue_id: selectedQueueId,
           title: metadata?.title || 'Media Playlist',
           uploader: resolvedUploader,
@@ -831,6 +841,7 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
 
       await api.createTask({
         url: effectiveUrl,
+        browser_cookies: browserCookiesForUrl(effectiveUrl),
         queue_id: selectedQueueId,
         title: effectiveTitle,
         uploader: effectiveUploader,

@@ -904,6 +904,20 @@ pub async fn create_task(
         &uuid::Uuid::new_v4().to_string()[..5]
     );
 
+    let browser_cookie_file = if let Some(cookie_text) = payload.browser_cookies.as_deref() {
+        if cookie_text.len() > 96 * 1024 || !cookies::validate_netscape_cookies(cookie_text).valid {
+            return Err("Browser cookies were invalid or too large; retry without cookies.".to_string());
+        }
+        if is_spotify {
+            return Err("Browser cookies from a video site cannot be attached to a Spotify download.".to_string());
+        }
+        let directory = state.data_dir.join("browser-cookies");
+        fs::create_dir_all(&directory).map_err(|e| format!("Could not prepare private browser-cookie storage: {}", e))?;
+        let path = directory.join(format!("{}.txt", id));
+        fs::write(&path, cookie_text).map_err(|e| format!("Could not store browser cookies for this download: {}", e))?;
+        Some(path.to_string_lossy().to_string())
+    } else { None };
+
     let engine = if is_spotify {
         "spotdl".to_string()
     } else {
@@ -983,6 +997,7 @@ pub async fn create_task(
         subtitle_languages: payload.subtitle_languages.unwrap_or_default(),
         write_auto_subtitles: payload.write_auto_subtitles.unwrap_or(false),
         lyrics_lrc_content: payload.lyrics_lrc_content,
+        browser_cookie_file,
         ext,
         video_codec: None,
         audio_codec: None,
@@ -3478,6 +3493,8 @@ fn run_download_task_blocking(app: &AppHandle, task_id: &str) {
                 final_t.eta_str = "Finished".to_string();
                 final_t.current_phase = format!("Completed ({}/{} tracks)", completed_count, total_tracks);
                 final_t.completed_at = Some(chrono::Utc::now().to_rfc3339());
+                state.remove_browser_cookie_file(&final_t);
+                final_t.browser_cookie_file = None;
                 state.upsert_task(&final_t);
                 let _ = app.emit("task_updated", &final_t);
             }
@@ -3627,7 +3644,11 @@ fn run_download_task_blocking(app: &AppHandle, task_id: &str) {
 
         append_conflict_strategy_args(&mut args, &settings.conflict_strategy);
 
-        match EngineManager::build_ytdlp_request_args(&task.url, &settings) {
+        match EngineManager::build_ytdlp_request_args_with_cookie_file(
+            &task.url,
+            &settings,
+            task.browser_cookie_file.as_deref().map(Path::new),
+        ) {
             Ok(req_args) => args.extend(req_args),
             Err(cookie_err) => {
                 task.status = TaskStatus::Failed;
@@ -4434,6 +4455,8 @@ fn run_download_task_blocking(app: &AppHandle, task_id: &str) {
             t.current_phase = "Completed".to_string();
             t.completed_at = Some(chrono::Utc::now().to_rfc3339());
             t.output_path = final_path.to_string_lossy().to_string();
+            state.remove_browser_cookie_file(&t);
+            t.browser_cookie_file = None;
 
             state.upsert_task(&t);
             let _ = app.emit("task_updated", &t);

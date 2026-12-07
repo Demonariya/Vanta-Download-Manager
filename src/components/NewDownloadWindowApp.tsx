@@ -8,6 +8,7 @@ import type { AppSettings, DownloadQueue, DownloadTask } from '../types';
 interface ComposerInput {
   url?: string;
   batchUrls?: string;
+  browserCookies?: string;
   defaultQueueId?: string;
 }
 
@@ -16,6 +17,7 @@ export const NewDownloadWindowApp: React.FC = () => {
   const [input, setInput] = useState<ComposerInput>(() => ({
     url: params.get('url') || '',
     batchUrls: params.get('batchUrls') || '',
+    browserCookies: '',
     defaultQueueId: params.get('queueId') || 'main',
   }));
   const [sessionKey, setSessionKey] = useState(0);
@@ -28,19 +30,30 @@ export const NewDownloadWindowApp: React.FC = () => {
   useEffect(() => {
     let mounted = true;
     let unlistenInput: (() => void) | undefined;
+    let unlistenCookies: (() => void) | undefined;
     if (api.isTauri()) {
-      void listen<ComposerInput>('new-download-set-input', (event) => {
-        setInput({
-          url: event.payload.url || '',
-          batchUrls: event.payload.batchUrls || '',
-          defaultQueueId: event.payload.defaultQueueId || 'main',
-        });
-        setSessionKey((value) => value + 1);
-      }).then((stop) => {
+      void Promise.all([
+        listen<ComposerInput>('new-download-set-input', (event) => {
+          setInput({
+            url: event.payload.url || '',
+            batchUrls: event.payload.batchUrls || '',
+            browserCookies: event.payload.browserCookies || '',
+            defaultQueueId: event.payload.defaultQueueId || 'main',
+          });
+          setSessionKey((value) => value + 1);
+        }),
+        listen<{ browserCookies?: string }>('new-download-set-browser-cookies', (event) => {
+          setInput((current) => ({ ...current, browserCookies: event.payload.browserCookies || '' }));
+        }),
+      ]).then(([stopInput, stopCookies]) => {
         if (mounted) {
-          unlistenInput = stop;
+          unlistenInput = stopInput;
+          unlistenCookies = stopCookies;
           void emit('new-download-window-ready');
-        } else stop();
+        } else {
+          stopInput();
+          stopCookies();
+        }
       });
     }
 
@@ -60,6 +73,7 @@ export const NewDownloadWindowApp: React.FC = () => {
     return () => {
       mounted = false;
       unlistenInput?.();
+      unlistenCookies?.();
     };
   }, []);
 
@@ -100,6 +114,7 @@ export const NewDownloadWindowApp: React.FC = () => {
         onClose={closeWindow}
         initialUrl={input.url}
         initialBatchUrls={input.batchUrls}
+        initialBrowserCookies={input.browserCookies}
         tasks={tasks}
         settings={settings}
         queues={queues}

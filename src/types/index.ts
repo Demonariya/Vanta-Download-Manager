@@ -158,6 +158,8 @@ export interface DownloadTask {
   subtitle_languages?: string[];
   write_auto_subtitles?: boolean;
   lyrics_lrc_content?: string | null;
+  browser_cookie_file?: string | null;
+  browser_cookies?: string;
   ext: string;
   video_codec?: string | null;
   audio_codec?: string | null;

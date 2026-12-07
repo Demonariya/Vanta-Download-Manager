@@ -118,7 +118,7 @@ export default function App() {
   const composerReadyRef = useRef(false);
   const composerReadyWaitersRef = useRef<Array<() => void>>([]);
 
-  const openNewDownloadWindow = useCallback(async (input: { url?: string; batchUrls?: string } = {}) => {
+  const openNewDownloadWindow = useCallback(async (input: { url?: string; batchUrls?: string; browserCookies?: string } = {}) => {
     try {
       const label = 'new-download';
       const existing = await WebviewWindow.getByLabel(label);
@@ -151,6 +151,18 @@ export default function App() {
       });
       composer.once('tauri://destroyed', () => { composerReadyRef.current = false; });
       composer.once('tauri://error', (event) => console.error('Could not open the separate new-download window:', event));
+      if (input.browserCookies) {
+        if (!composerReadyRef.current) {
+          await new Promise<void>((resolve) => {
+            const timeout = window.setTimeout(resolve, 1800);
+            composerReadyWaitersRef.current.push(() => {
+              window.clearTimeout(timeout);
+              resolve();
+            });
+          });
+        }
+        await emit('new-download-set-browser-cookies', { browserCookies: input.browserCookies });
+      }
     } catch (error) {
       console.error('Could not open the separate new-download window:', error);
     }
@@ -171,7 +183,7 @@ export default function App() {
 
     let unlisten: (() => void) | undefined;
     let cancelled = false;
-    void listen<{ url?: string; urls?: string[]; title?: string; source?: string }>('browser-download-request', async (event) => {
+    void listen<{ url?: string; urls?: string[]; title?: string; source?: string; cookies?: string }>('browser-download-request', async (event) => {
       const request = event.payload;
       const batchUrls = Array.isArray(request?.urls)
         ? request.urls.filter((value) => typeof value === 'string' && /^https?:\/\//i.test(value))
@@ -179,7 +191,7 @@ export default function App() {
       if (batchUrls.length > 0) {
         await openNewDownloadWindow({ batchUrls: [...new Set(batchUrls)].join('\n') });
       } else if (request?.url && /^https?:\/\//i.test(request.url)) {
-        await openNewDownloadWindow({ url: request.url });
+        await openNewDownloadWindow({ url: request.url, browserCookies: request.cookies });
       }
     }).then((stop) => {
       if (cancelled) stop();

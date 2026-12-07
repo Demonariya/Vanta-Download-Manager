@@ -3,6 +3,7 @@ let activeTab = null;
 let candidates = [];
 let activeFilter = 'all';
 let scanVersion = 0;
+let includeCookies = false;
 
 function setNotice(message, type = '') {
   const node = $('notice'); node.textContent = message; node.className = `notice visible ${type}`;
@@ -46,6 +47,20 @@ async function scanPage() {
   $('page-title').textContent = tab?.title || 'Untitled page';
   $('page-url').textContent = tab?.url || '';
   $('send-page').disabled = !/^https?:/i.test(tab?.url || '');
+  const cookieOption = $('include-cookies');
+  cookieOption.disabled = !/^https?:/i.test(tab?.url || '');
+  const saved = await chrome.storage.local.get('includeSiteCookies').catch(() => ({}));
+  includeCookies = Boolean(saved.includeSiteCookies);
+  cookieOption.checked = includeCookies;
+  if (includeCookies && tab?.url) {
+    const origin = new URL(tab.url).origin;
+    const permitted = await chrome.permissions.contains({ permissions: ['cookies'], origins: [`${origin}/*`] }).catch(() => false);
+    if (!permitted) {
+      includeCookies = false;
+      cookieOption.checked = false;
+      await chrome.storage.local.set({ includeSiteCookies: false });
+    }
+  }
   $('candidates').innerHTML = '<div class="empty">Scanning current page…</div>';
   if (!tab?.id || !/^https?:/i.test(tab.url || '')) {
     candidates = []; renderCandidates(); return;
@@ -208,11 +223,30 @@ function renderCandidates() {
 }
 async function send(url, title) {
   try {
-    const result = await chrome.runtime.sendMessage({ type: 'VANTA_SEND', url, title, source: 'extension-popup' });
+    const result = await chrome.runtime.sendMessage({ type: 'VANTA_SEND', url, title, includeCookies, source: 'extension-popup' });
     if (!result?.ok) throw new Error(result?.error || 'Could not reach VANTA.');
     setNotice('Sent to VANTA. Review Download File Info before starting.', 'success');
   } catch (error) { setNotice(error.message || 'VANTA is unavailable.', 'error'); }
 }
+$('include-cookies').addEventListener('change', async (event) => {
+  const enabled = event.currentTarget.checked;
+  if (!activeTab?.url) return;
+  const origin = new URL(activeTab.url).origin;
+  try {
+    if (enabled) {
+      const granted = await chrome.permissions.request({ permissions: ['cookies'], origins: [`${origin}/*`] });
+      if (!granted) throw new Error('Cookie access was not granted.');
+    } else {
+      await chrome.permissions.remove({ permissions: ['cookies'], origins: [`${origin}/*`] });
+    }
+    includeCookies = enabled;
+    await chrome.storage.local.set({ includeSiteCookies: enabled });
+  } catch (error) {
+    includeCookies = false;
+    event.currentTarget.checked = false;
+    setNotice(error.message || 'Could not update cookie access.', 'error');
+  }
+});
 $('send-page').addEventListener('click', () => send(activeTab.url, activeTab.title));
 $('send-all').addEventListener('click', async () => {
   const items = candidates.map(({ url, label }) => ({ url, title: label }));

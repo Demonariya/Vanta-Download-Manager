@@ -80,6 +80,11 @@ button { font: inherit; }
   margin-top: 4px; color: var(--muted); font-size: 9px;
   overflow-wrap: anywhere; max-height: 26px; overflow: hidden;
 }
+.cookie-option { display: flex; align-items: flex-start; gap: 9px; margin-top: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: rgb(11 17 27 / 50%); cursor: pointer; }
+.cookie-option input { width: 14px; height: 14px; margin: 1px 0 0; accent-color: var(--blue); }
+.cookie-option span { display: grid; gap: 3px; }
+.cookie-option strong { font-size: 10px; font-weight: 650; }
+.cookie-option small { color: var(--muted); font-size: 8px; line-height: 1.35; }
 .actions { display: flex; gap: 8px; margin-top: 13px; }
 .primary {
   flex: 1; min-width: 0; padding: 10px 11px; border: 1px solid rgb(112 230 255 / 18%);

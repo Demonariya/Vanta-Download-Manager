@@ -1,0 +1,7 @@
+{
+  "name": "VantaDownload",
+  "description": "Send Spotify tracks, albums and playlists to VANTA Download Manager.",
+  "preview": "preview.svg",
+  "main": "VantaDownload.js",
+  "readme": "README.md"
+}

@@ -2303,6 +2303,14 @@ impl EngineManager {
     }
 
     pub fn build_ytdlp_request_args(url: &str, settings: &AppSettings) -> Result<Vec<String>, String> {
+        Self::build_ytdlp_request_args_with_cookie_file(url, settings, None)
+    }
+
+    pub fn build_ytdlp_request_args_with_cookie_file(
+        url: &str,
+        settings: &AppSettings,
+        browser_cookie_file: Option<&Path>,
+    ) -> Result<Vec<String>, String> {
         // Ignore machine/user yt-dlp config files: external defaults such as --simulate,
         // --skip-download, download-archive, or a conflicting output template must not
         // silently override VANTA's managed download pipeline.
@@ -2353,7 +2361,10 @@ impl EngineManager {
             }
         }
 
-        match cookies::resolve_cookie_source(settings, None, None)? {
+        if let Some(cookie_file) = browser_cookie_file.filter(|path| path.is_file()) {
+            args.push("--cookies".to_string());
+            args.push(cookie_file.to_string_lossy().to_string());
+        } else { match cookies::resolve_cookie_source(settings, None, None)? {
             ResolvedCookieSource::File(cookie_path) => {
                 args.push("--cookies".to_string());
                 args.push(cookie_path.to_string_lossy().to_string());
@@ -2363,7 +2374,7 @@ impl EngineManager {
                 args.push(spec);
             }
             ResolvedCookieSource::Disabled => {}
-        }
+        }}
 
         Ok(args)
     }

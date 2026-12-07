@@ -185,6 +185,8 @@ pub struct DownloadTask {
     pub write_auto_subtitles: bool,
     #[serde(default)]
     pub lyrics_lrc_content: Option<String>,
+    #[serde(default)]
+    pub browser_cookie_file: Option<String>,
     pub ext: String,
     #[serde(default)]
     pub video_codec: Option<String>,
@@ -268,6 +270,8 @@ pub struct CreateTaskPayload {
     #[serde(default)]
     pub queue_id: Option<String>,
     pub total_bytes: Option<u64>,
+    #[serde(default)]
+    pub browser_cookies: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]

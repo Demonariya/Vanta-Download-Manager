@@ -4,7 +4,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 const BRIDGE_ADDRESS: &str = "127.0.0.1:47831";
-const MAX_BODY: usize = 32 * 1024;
+const MAX_BODY: usize = 128 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BrowserDownloadRequest {
@@ -16,6 +16,8 @@ pub struct BrowserDownloadRequest {
     pub title: Option<String>,
     #[serde(default)]
     pub source: Option<String>,
+    #[serde(default)]
+    pub cookies: Option<String>,
 }
 
 fn valid_media_url(raw: &str) -> bool {
@@ -35,12 +37,30 @@ fn url_host_present(value: &str) -> bool {
     }).unwrap_or(false)
 }
 
-fn extension_origin(headers: &str) -> Option<&str> {
+fn cookies_belong_to_url(cookie_text: &str, url: &str) -> bool {
+    let Ok(parsed) = reqwest::Url::parse(url) else { return false };
+    let Some(host) = parsed.host_str() else { return false };
+    cookie_text.lines().filter(|line| {
+        let line = line.trim_start();
+        !line.trim().is_empty() && (!line.starts_with('#') || line.starts_with("#HttpOnly_"))
+    })
+        .all(|line| {
+            let Some(domain) = line.split('\t').next() else { return false };
+            let domain = domain.trim_start_matches("#HttpOnly_").trim_start_matches('.').to_ascii_lowercase();
+            let host = host.to_ascii_lowercase();
+            host == domain || host.ends_with(&format!(".{}", domain))
+        })
+}
+
+fn trusted_request_origin(headers: &str) -> Option<&str> {
     headers.lines().find_map(|line| {
         let (name, value) = line.split_once(':')?;
-        if name.eq_ignore_ascii_case("origin") && value.trim().starts_with("chrome-extension://") {
-            Some(value.trim())
-        } else { None }
+        if !name.eq_ignore_ascii_case("origin") { return None; }
+        let value = value.trim();
+        (value.starts_with("chrome-extension://")
+            || value == "https://open.spotify.com"
+            || value == "https://xpui.app.spotify.com")
+            .then_some(value)
     })
 }
 
@@ -107,7 +127,7 @@ pub fn start(app: AppHandle) {
                     respond(&mut stream, "400 Bad Request", r#"{"ok":false,"error":"Malformed HTTP request"}"#, None).await;
                     return;
                 };
-                let origin = extension_origin(headers);
+                let origin = trusted_request_origin(headers);
                 let request_line = headers.lines().next().unwrap_or("");
                 if request_line.starts_with("GET /health ") {
                     // Health is non-sensitive. Allow extension pages and browsers that
@@ -163,6 +183,16 @@ pub fn start(app: AppHandle) {
                     || (!single_url_valid && !batch_urls_valid)
                 {
                     respond(&mut stream, "400 Bad Request", r#"{"ok":false,"error":"Provide one valid HTTP(S) URL or a batch of up to 30 valid HTTP(S) URLs"}"#, origin).await;
+                    return;
+                }
+                if let (Some(cookie_text), Some(url)) = (payload.cookies.as_deref(), payload.url.as_deref()) {
+                    let validation = crate::cookies::validate_netscape_cookies(cookie_text);
+                    if cookie_text.len() > 96 * 1024 || !validation.valid || !cookies_belong_to_url(cookie_text, url) {
+                        respond(&mut stream, "400 Bad Request", r#"{"ok":false,"error":"Cookies are invalid or do not belong to this link"}"#, origin).await;
+                        return;
+                    }
+                } else if payload.cookies.is_some() {
+                    respond(&mut stream, "400 Bad Request", r#"{"ok":false,"error":"Cookies can only be sent with one link at a time"}"#, origin).await;
                     return;
                 }
                 let accepted = payload.urls.as_ref().map(Vec::len).unwrap_or(1);

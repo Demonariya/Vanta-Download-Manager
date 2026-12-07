@@ -26,6 +26,9 @@ ManifestDPIAwareness PerMonitorV2
 {{/if}}
 
 !include MUI2.nsh
+; The reinstall page uses this legacy fallback before its language strings are loaded.
+; Declare the English entry early so NSIS sees it before the first page reference.
+LangString choowHowToInstall 1033 ""
 
 ; VANTA dark installer theme. These Modern UI settings are applied before
 ; the page macros are expanded so the welcome, directory, start-menu,
@@ -285,7 +288,9 @@ Page custom PageReinstall PageLeaveReinstall
 ; Show run app after installation.
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION RunMainBinary
+!define MUI_FINISHPAGE_RUN_TEXT "Launch VANTA Download Manager"
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishPageShow
 ; Allow hooks to `!undef` or redefine the finish page defines above
 !ifmacrodef NSIS_HOOK_PREFINISHPAGE
   !insertmacro NSIS_HOOK_PREFINISHPAGE
@@ -294,6 +299,15 @@ Page custom PageReinstall PageLeaveReinstall
 
 Function RunMainBinary
   nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""
+FunctionEnd
+
+Function FinishPageShow
+  ; NSIS's themed finish checkboxes ignore MUI_TEXTCOLOR on some Windows builds.
+  ; Remove the theme so the configured light text remains readable on VANTA's dark page.
+  System::Call 'UXTHEME::SetWindowTheme(p $mui.FinishPage.Run, w" ", w" ")'
+  System::Call 'UXTHEME::SetWindowTheme(p $mui.FinishPage.ShowReadme, w" ", w" ")'
+  SetCtlColors $mui.FinishPage.Run "E7ECF4" "171A21"
+  SetCtlColors $mui.FinishPage.ShowReadme "E7ECF4" "171A21"
 FunctionEnd
 
 ; Uninstaller Pages
@@ -316,7 +330,6 @@ FunctionEnd
 ; TODO: remove the `choowHowToInstall` fallback in a future major version
 {{#each languages}}
 !insertmacro MUI_LANGUAGE "{{this}}"
-LangString choowHowToInstall 0 ""
 {{/each}}
 !insertmacro MUI_RESERVEFILE_LANGDLL
 {{#each language_files}}

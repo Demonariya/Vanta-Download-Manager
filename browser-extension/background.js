@@ -1,14 +1,38 @@
 const BRIDGE = 'http://127.0.0.1:47831/download';
 
-async function sendToVanta(rawUrl, title = '', source = 'context-menu') {
+async function exportSiteCookies(url) {
+  const parsed = new URL(url);
+  const origin = parsed.origin;
+  const granted = await chrome.permissions.contains({ permissions: ['cookies'], origins: [`${origin}/*`] });
+  if (!granted) return '';
+  const cookies = await chrome.cookies.getAll({ url: parsed.href });
+  const lines = ['# Netscape HTTP Cookie File', '# Exported for this VANTA download only'];
+  for (const cookie of cookies) {
+    if (!cookie.name || cookie.value === undefined || cookie.partitionKey) continue;
+    const domain = cookie.domain || parsed.hostname;
+    const includeSubdomains = domain.startsWith('.');
+    const expires = cookie.session ? '0' : String(Math.floor(cookie.expirationDate || 0));
+    const cookieDomain = cookie.httpOnly ? `#HttpOnly_${domain}` : domain;
+    lines.push([cookieDomain, includeSubdomains ? 'TRUE' : 'FALSE', cookie.path || '/', cookie.secure ? 'TRUE' : 'FALSE', expires, cookie.name, cookie.value].join('\t'));
+  }
+  return lines.length > 2 ? lines.join('\n') + '\n' : '';
+}
+
+async function sendToVanta(rawUrl, title = '', source = 'context-menu', includeCookies = null) {
   let parsed;
   try { parsed = new URL(rawUrl); } catch { return false; }
   if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) return false;
 
+  const consent = includeCookies === null
+    ? Boolean((await chrome.storage.local.get('includeSiteCookies').catch(() => ({}))).includeSiteCookies)
+    : includeCookies;
+  const cookies = consent ? await exportSiteCookies(parsed.href) : '';
+  const payload = { url: parsed.href, title, source, ...(cookies ? { cookies } : {}) };
+
   const response = await fetch(BRIDGE, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url: parsed.href, title, source })
+    body: JSON.stringify(payload)
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || !result.ok) throw new Error(result.error || 'VANTA is not running or the browser bridge is unavailable.');
@@ -43,7 +67,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === 'VANTA_SEND') {
-    sendToVanta(message.url, message.title, message.source || 'extension-popup')
+    sendToVanta(message.url, message.title, message.source || 'extension-popup', message.includeCookies ?? null)
       .then((sent) => sendResponse({ ok: sent }))
       .catch((error) => sendResponse({ ok: false, error: error.message }));
     return true;

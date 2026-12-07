@@ -48,29 +48,34 @@
       if (position === 'static') parent.style.position = 'relative';
       parent.append(button);
       media.dataset.vantaButton = '1';
+      const cleanup = () => {
+        button.remove();
+        delete media.dataset.vantaButton;
+        const remaining = Math.max(0, Number(parent.dataset.vantaOverlayCount || 1) - 1);
+        if (remaining === 0) {
+          if (parent.dataset.vantaPositionChanged === '1') parent.style.position = parent.dataset.vantaPosition || '';
+          delete parent.dataset.vantaPosition;
+          delete parent.dataset.vantaPositionChanged;
+          delete parent.dataset.vantaOverlayCount;
+        } else {
+          parent.dataset.vantaOverlayCount = String(remaining);
+        }
+        media.removeEventListener('mouseleave', cleanup);
+        parent.removeEventListener('mouseleave', parentMouseLeave);
+        button.removeEventListener('mouseleave', cleanup);
+      };
+      const parentMouseLeave = () => cleanup();
       button.addEventListener('click', (event) => {
         event.preventDefault(); event.stopPropagation();
         send(url, media.getAttribute('title') || document.title);
-        button.remove();
-        delete media.dataset.vantaButton;
+        cleanup();
       });
-      const cleanup = () => {
-        if (!button.matches(':hover')) {
-          button.remove();
-          delete media.dataset.vantaButton;
-          const remaining = Math.max(0, Number(parent.dataset.vantaOverlayCount || 1) - 1);
-          if (remaining === 0) {
-            if (parent.dataset.vantaPositionChanged === '1') parent.style.position = parent.dataset.vantaPosition || '';
-            delete parent.dataset.vantaPosition;
-            delete parent.dataset.vantaPositionChanged;
-            delete parent.dataset.vantaOverlayCount;
-          } else {
-            parent.dataset.vantaOverlayCount = String(remaining);
-          }
-          media.removeEventListener('mouseleave', cleanup);
-        }
-      };
-      parent.addEventListener('mouseleave', cleanup, { once: true });
+      parent.addEventListener('mouseleave', parentMouseLeave);
+      button.addEventListener('mouseleave', () => {
+        requestAnimationFrame(() => {
+          if (!media.matches(':hover') && !button.matches(':hover')) cleanup();
+        });
+      });
     });
   }
 

@@ -246,7 +246,8 @@ impl AppState {
                 max_retries INTEGER DEFAULT 3,
                 album TEXT,
                 content_type TEXT,
-                lyrics_lrc_content TEXT
+                lyrics_lrc_content TEXT,
+                browser_cookie_file TEXT
             );
 
             CREATE TABLE IF NOT EXISTS settings (
@@ -332,6 +333,7 @@ impl AppState {
             "ALTER TABLE tasks ADD COLUMN queue_id TEXT DEFAULT 'main'",
             "ALTER TABLE tasks ADD COLUMN started_at TEXT",
             "ALTER TABLE tasks ADD COLUMN lyrics_lrc_content TEXT",
+            "ALTER TABLE tasks ADD COLUMN browser_cookie_file TEXT",
             "ALTER TABLE download_queues ADD COLUMN max_concurrent_downloads INTEGER DEFAULT 0",
             "ALTER TABLE download_queues ADD COLUMN bandwidth_limit_kbps INTEGER DEFAULT 0",
             "ALTER TABLE notifications ADD COLUMN is_read INTEGER NOT NULL DEFAULT 0",
@@ -490,6 +492,7 @@ impl AppState {
             subtitle_languages,
             write_auto_subtitles,
             lyrics_lrc_content,
+            browser_cookie_file: row.get("browser_cookie_file").ok().flatten(),
             ext: row.get("ext")?,
             video_codec: row.get("video_codec").ok().flatten(),
             audio_codec: row.get("audio_codec").ok().flatten(),
@@ -784,7 +787,7 @@ impl AppState {
                 verified_audio_info, output_path, custom_filename, playlist_mode,
                 selected_items_json, tracks_requested, tracks_completed, tracks_failed,
                 error_message, logs_json, priority, queue_order, created_at, started_at, completed_at, retries, max_retries,
-                lyrics_lrc_content, queue_id
+                lyrics_lrc_content, queue_id, browser_cookie_file
             ) VALUES (
                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11,
                 ?12, ?13, ?14, ?15, ?16,
@@ -794,7 +797,7 @@ impl AppState {
                 ?36, ?37, ?38, ?39, ?40,
                 ?41, ?42, ?43, ?44,
                 ?45, ?46, ?47, ?48,
-                ?49, ?50, ?51, ?52, ?53, ?54, ?55, ?56, ?57, ?58, ?59
+                ?49, ?50, ?51, ?52, ?53, ?54, ?55, ?56, ?57, ?58, ?59, ?60
             )",
             params![
                 task.id,
@@ -856,6 +859,7 @@ impl AppState {
                 task.max_retries,
                 task.lyrics_lrc_content,
                 task.queue_id,
+                task.browser_cookie_file,
             ],
         ) {
             logging::error("state", &format!("Failed upserting task '{}': {}", task.id, e));
@@ -881,7 +885,19 @@ impl AppState {
         removed
     }
 
+    pub(crate) fn remove_browser_cookie_file(&self, task: &DownloadTask) {
+        let Some(raw_path) = task.browser_cookie_file.as_deref() else { return };
+        let path = Path::new(raw_path);
+        let private_dir = self.data_dir.join("browser-cookies");
+        if path.parent() == Some(private_dir.as_path()) {
+            let _ = fs::remove_file(path);
+        }
+    }
+
     pub fn delete_task_with_options(&self, id: &str, delete_file_from_disk: bool) {
+        if let Some(task) = self.get_task_by_id(id) {
+            self.remove_browser_cookie_file(&task);
+        }
         if delete_file_from_disk {
             if let Some(task) = self.get_task_by_id(id) {
                 Self::remove_task_files(&task);
@@ -905,6 +921,11 @@ impl AppState {
     }
 
     pub fn clear_completed_tasks_with_options(&self, delete_files: bool) {
+        for task in self.get_tasks() {
+            if matches!(task.status, TaskStatus::Completed | TaskStatus::Cancelled) {
+                self.remove_browser_cookie_file(&task);
+            }
+        }
         if delete_files {
             for t in self.get_tasks() {
                 if matches!(t.status, TaskStatus::Completed | TaskStatus::Cancelled) {
@@ -920,11 +941,17 @@ impl AppState {
     }
 
     pub fn clear_failed_tasks(&self) {
+        for task in self.get_tasks().into_iter().filter(|task| task.status == TaskStatus::Failed) {
+            self.remove_browser_cookie_file(&task);
+        }
         let conn = self.db.lock().unwrap_or_else(|e| e.into_inner());
         let _ = conn.execute("DELETE FROM tasks WHERE status = 'failed'", []);
     }
 
     pub fn clear_all_tasks(&self, delete_files: bool) {
+        for task in self.get_tasks() {
+            self.remove_browser_cookie_file(&task);
+        }
         if delete_files {
             for t in self.get_tasks() {
                 Self::remove_task_files(&t);
