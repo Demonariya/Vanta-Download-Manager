@@ -885,10 +885,10 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
     );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/70 backdrop-blur-xs select-none">
-      <div role="dialog" aria-modal="true" aria-labelledby="new-download-title" className="relative flex w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[var(--vanta-border-strong)] bg-[var(--vanta-surface)] shadow-2xl max-h-[94vh]">
+    <div className="flex h-full min-h-0 w-full items-stretch justify-center bg-[var(--vanta-bg)] p-0 select-none">
+      <div role="dialog" aria-modal="true" aria-labelledby="new-download-title" className="relative flex h-full min-h-0 w-full flex-col overflow-hidden border border-[var(--vanta-border)] bg-[var(--vanta-surface)] shadow-none">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-[var(--vanta-border)] bg-[var(--vanta-surface-2)]">
+        <div className="flex items-center justify-between px-5 sm:px-7 py-4 border-b border-[var(--vanta-border)] bg-[var(--vanta-surface-2)]">
           <div className="flex items-center gap-2">
             <Download className="w-4 h-4 text-[var(--vanta-accent)]" />
             <div className="min-w-0"><h2 id="new-download-title" className="text-sm font-semibold tracking-tight text-[var(--vanta-text)]">Download File Info</h2><p className="mt-0.5 text-[10px] text-[var(--vanta-muted)]">Review source, format, destination and queue before starting</p></div>
@@ -904,7 +904,7 @@ export const NewDownloadModal: React.FC<NewDownloadModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="min-h-0 overflow-y-auto p-4 text-xs sm:p-5 lg:p-6 space-y-4">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 text-xs sm:px-7 sm:py-5 space-y-4">
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--vanta-border)] bg-[var(--vanta-surface-2)] px-3.5 py-3">
             <div className="min-w-0 flex-1">
               <label htmlFor="download-queue" className="block text-[10px] font-medium uppercase tracking-wide text-[var(--vanta-muted)]">Add to Queue</label>

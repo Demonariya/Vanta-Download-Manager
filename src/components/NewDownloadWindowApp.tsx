@@ -28,19 +28,21 @@ export const NewDownloadWindowApp: React.FC = () => {
   useEffect(() => {
     let mounted = true;
     let unlistenInput: (() => void) | undefined;
-    void listen<ComposerInput>('new-download-set-input', (event) => {
-      setInput({
-        url: event.payload.url || '',
-        batchUrls: event.payload.batchUrls || '',
-        defaultQueueId: event.payload.defaultQueueId || 'main',
+    if (api.isTauri()) {
+      void listen<ComposerInput>('new-download-set-input', (event) => {
+        setInput({
+          url: event.payload.url || '',
+          batchUrls: event.payload.batchUrls || '',
+          defaultQueueId: event.payload.defaultQueueId || 'main',
+        });
+        setSessionKey((value) => value + 1);
+      }).then((stop) => {
+        if (mounted) {
+          unlistenInput = stop;
+          void emit('new-download-window-ready');
+        } else stop();
       });
-      setSessionKey((value) => value + 1);
-    }).then((stop) => {
-      if (mounted) {
-        unlistenInput = stop;
-        void emit('new-download-window-ready');
-      } else stop();
-    });
+    }
 
     Promise.all([api.getTasks(), api.getSettings(), api.getQueues()])
       .then(([nextTasks, nextSettings, nextQueues]) => {

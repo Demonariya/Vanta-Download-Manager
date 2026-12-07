@@ -46,7 +46,9 @@ export const ProgressWindowApp: React.FC = () => {
       else unlisten.push(...stops);
     };
 
-    void register().catch((error) => console.error('Could not subscribe to download updates:', error));
+    if (api.isTauri()) {
+      void register().catch((error) => console.error('Could not subscribe to download updates:', error));
+    }
     void api.getTasks().then((items) => {
       if (disposed) return;
       setTask(items.find((item) => item.id === taskIdRef.current) || null);

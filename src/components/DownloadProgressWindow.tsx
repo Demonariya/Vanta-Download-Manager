@@ -102,13 +102,13 @@ export const DownloadProgressWindow: React.FC<DownloadProgressWindowProps> = ({
           <section className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="rounded-xl border border-[var(--vanta-border)] p-3">
               <div className="flex items-center gap-2 text-[11px] font-medium text-[var(--vanta-muted)]"><HardDrive className="h-3.5 w-3.5" /> Destination</div>
-              <div className="mt-1 break-all text-xs text-[var(--vanta-text)]">{task.output_path || 'Output path not reported'}</div>
+              <div className="mt-1 break-words text-xs leading-relaxed text-[var(--vanta-text)] [overflow-wrap:anywhere]">{task.output_path || 'Output path not reported'}</div>
             </div>
             <div className="rounded-xl border border-[var(--vanta-border)] p-3">
               <div className="text-[11px] font-medium text-[var(--vanta-muted)]">Engine telemetry</div>
               <div className="mt-1 space-y-1 text-xs text-[var(--vanta-text)]">
                 <div className="flex justify-between gap-2"><span className="text-[var(--vanta-muted)]">Engine</span><span>{task.engine}</span></div>
-                <div className="flex justify-between gap-2"><span className="text-[var(--vanta-muted)]">Fragments</span><span>Not exposed by current engine telemetry</span></div>
+                <div className="flex items-start justify-between gap-3"><span className="shrink-0 text-[var(--vanta-muted)]">Fragments</span><span className="max-w-[68%] text-right leading-relaxed">Not exposed by current engine telemetry</span></div>
                 <div className="flex justify-between gap-2"><span className="text-[var(--vanta-muted)]">Phase</span><span className="max-w-[65%] truncate text-right" title={task.current_phase}>{task.current_phase || getStatusLabel(task.status)}</span></div>
               </div>
             </div>

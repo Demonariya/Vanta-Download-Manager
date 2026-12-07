@@ -95,6 +95,14 @@ async function scanPage() {
           const kind = meta.getAttribute('property')?.includes('audio') ? 'audio' : 'video';
           add(meta.content, ogTitle || 'Page media', kind, ogImage);
         });
+        // Scan YouTube cards first so links with empty text inherit the card title.
+        queryAll('ytd-rich-item-renderer,ytd-video-renderer,ytd-compact-video-renderer,ytd-grid-video-renderer,ytd-playlist-video-renderer').forEach((card) => {
+          const anchor = card.querySelector('a#thumbnail[href],a.yt-simple-endpoint[href],a[href*="watch?v="]');
+          if (!anchor) return;
+          const image = card.querySelector('img');
+          const title = card.querySelector('#video-title,[title]')?.getAttribute('title') || card.querySelector('#video-title')?.textContent?.trim() || anchor.getAttribute('aria-label') || document.title;
+          add(anchor.href, title, 'video', image?.currentSrc || image?.src || ogImage);
+        });
         queryAll('a[href]').forEach((anchor) => {
           const href = anchor.href;
           const isYouTubeVideo = /youtube\.com|youtu\.be/i.test(href)
@@ -102,22 +110,26 @@ async function scanPage() {
           const isDirectMedia = /\.(mp4|m4v|webm|mov|mp3|m4a|aac|flac|wav|ogg|opus)(?:$|[?#])/i.test(href);
           if (!isYouTubeVideo && !isDirectMedia) return;
           const isAudio = isDirectMedia && /\.(mp3|m4a|aac|flac|wav|ogg|opus)(?:$|[?#])/i.test(href);
-          const thumbnail = anchor.querySelector('img')?.currentSrc || anchor.querySelector('img')?.src || ogImage;
-          add(
-            href,
-            anchor.textContent.trim() || anchor.getAttribute('aria-label') || document.title,
-            isAudio ? 'audio' : 'video',
-            thumbnail,
-            isDirectMedia ? 'direct' : 'media'
-          );
-        });
-        // Video feeds often keep card title and thumbnail outside the anchor itself.
-        queryAll('ytd-rich-item-renderer,ytd-video-renderer,ytd-compact-video-renderer,ytd-grid-video-renderer,ytd-playlist-video-renderer').forEach((card) => {
-          const anchor = card.querySelector('a#thumbnail[href],a.yt-simple-endpoint[href],a[href*="watch?v="]');
-          if (!anchor) return;
-          const image = card.querySelector('img');
-          const title = card.querySelector('#video-title,[title]')?.getAttribute('title') || card.querySelector('#video-title')?.textContent?.trim() || anchor.getAttribute('aria-label') || document.title;
-          add(anchor.href, title, 'video', image?.currentSrc || image?.src || ogImage);
+          const image = anchor.querySelector('img');
+          const cardTitle = anchor.closest('ytd-rich-item-renderer,ytd-video-renderer,ytd-compact-video-renderer,ytd-grid-video-renderer,ytd-playlist-video-renderer')
+            ?.querySelector('#video-title,[title]')?.getAttribute('title');
+          const label = anchor.textContent.trim() || anchor.getAttribute('aria-label') || anchor.getAttribute('title') || image?.alt || cardTitle;
+          const youtubeId = (() => {
+            try {
+              const parsed = new URL(href);
+              if (parsed.hostname === 'youtu.be') return parsed.pathname.slice(1).split('/')[0];
+              return parsed.searchParams.get('v') || parsed.pathname.match(/^\/(?:shorts|embed|live)\/([^/?]+)/)?.[1] || '';
+            } catch { return ''; }
+          })();
+          const currentId = (() => {
+            try {
+              const current = new URL(location.href);
+              return current.searchParams.get('v') || current.pathname.match(/^\/(?:shorts|embed|live)\/([^/?]+)/)?.[1] || '';
+            } catch { return ''; }
+          })();
+          // The current video is already represented by the page header card.
+          if (youtubeId && youtubeId === currentId) return;
+          add(href, label || (youtubeId ? `YouTube video (${youtubeId})` : 'Media resource'), isAudio ? 'audio' : 'video', image?.currentSrc || image?.src || ogImage, isDirectMedia ? 'direct' : 'media');
         });
         if (!found.size && queryAll('video').length) {
           const video = queryAll('video')[0];

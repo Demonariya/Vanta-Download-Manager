@@ -153,7 +153,7 @@ export const DownloadDetailsDrawer: React.FC<DownloadDetailsDrawerProps> = ({ ta
 
   return (
     <>
-      <aside className="flex h-[clamp(310px,44vh,520px)] w-full shrink-0 flex-col overflow-hidden border-t-2 border-[var(--vanta-accent)]/60 bg-[var(--vanta-surface)] shadow-[0_-12px_32px_rgba(0,0,0,0.12)]" aria-label="Download details inspector">
+      <aside className="flex h-[clamp(310px,42vh,480px)] w-full shrink-0 flex-col overflow-hidden border-t border-[var(--vanta-border-strong)] bg-[var(--vanta-surface)] shadow-[0_-8px_24px_rgba(0,0,0,0.16)]" aria-label="Download details inspector">
         <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[var(--vanta-border)] px-3 py-3 sm:px-5">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <MediaThumbnail src={task.thumbnail} title={task.title} isAudio={audioTask} ext={task.ext} size={audioTask ? 'lg' : 'md'} aspect={audioTask ? 'square' : 'video'} />

@@ -154,3 +154,29 @@ footer {
 .notice.visible { display: block; }
 .notice.error { color: #ffb5bd; border-color: rgb(255 126 138 / 30%); background: rgb(83 35 47 / 28%); }
 .notice.success { color: #a4edca; border-color: rgb(85 214 160 / 28%); background: rgb(28 77 62 / 24%); }
+
+/* Keep the extension readable at Chrome's compact popup size. */
+html { min-width: 360px; }
+body { width: 400px; min-height: 480px; max-height: 680px; }
+.app { padding: 16px 18px 14px; }
+.page-card { margin: 14px 0 18px; padding: 16px; }
+.page-title { font-size: 13px; line-height: 1.55; max-height: 40px; }
+.page-url { font-size: 10px; }
+.primary { min-height: 40px; font-size: 11px; }
+.section-head strong { font-size: 13px; }
+.section-head div span { font-size: 10px; }
+.filters { margin: 13px 0 10px; }
+.filter { min-height: 32px; padding-inline: 12px; font-size: 10px; }
+.candidates { gap: 8px; max-height: 300px; }
+.candidate { gap: 10px; padding: 9px; }
+.candidate-thumb { width: 78px; height: 48px; }
+.candidate-name { font-size: 11px; line-height: 1.4; }
+.candidate-url { font-size: 9px; }
+.candidate button { min-height: 32px; padding-inline: 11px; font-size: 10px; }
+footer { font-size: 9px; }
+
+@media (max-width: 390px) {
+  body { width: 360px; }
+  .app { padding-inline: 14px; }
+  .candidate-thumb { width: 68px; height: 44px; }
+}

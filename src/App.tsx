@@ -167,6 +167,8 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
+    if (!api.isTauri()) return;
+
     let unlisten: (() => void) | undefined;
     let cancelled = false;
     void listen<{ url?: string; urls?: string[]; title?: string; source?: string }>('browser-download-request', async (event) => {
@@ -190,6 +192,8 @@ export default function App() {
   }, [openNewDownloadWindow]);
 
   useEffect(() => {
+    if (!api.isTauri()) return;
+
     let stopReady: (() => void) | undefined;
     let stopSettings: (() => void) | undefined;
     let stopCreated: (() => void) | undefined;
